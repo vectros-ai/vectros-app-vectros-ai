@@ -148,6 +148,42 @@ describe('FolderEditorDialog — create', () => {
   });
 });
 
+describe('FolderEditorDialog — failure detail', () => {
+  beforeEach(() => mockedClient.mockReset());
+
+  it('a 400 with a server message shows it under the generic line', async () => {
+    const user = userEvent.setup();
+    const message = "Scope namespace 'zzz' is not registered for this context.";
+    stub({
+      createFolder: vi
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('Bad Request'), { statusCode: 400, body: { message } })),
+    });
+    const { onClose } = renderDialog({ mode: 'create' });
+
+    await user.type(screen.getByRole('textbox', { name: 'Folder name' }), 'X');
+    await user.click(screen.getByRole('button', { name: 'Create folder' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/couldn.t save this folder/i);
+    expect(alert).toHaveTextContent(message);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('an error with no body message shows only the generic line', async () => {
+    const user = userEvent.setup();
+    stub({ createFolder: vi.fn().mockRejectedValue(new Error('network down')) });
+    renderDialog({ mode: 'create' });
+
+    await user.type(screen.getByRole('textbox', { name: 'Folder name' }), 'X');
+    await user.click(screen.getByRole('button', { name: 'Create folder' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).not.toHaveTextContent('network down');
+    expect(alert.querySelectorAll('p.MuiTypography-caption')).toHaveLength(0);
+  });
+});
+
 describe('FolderEditorDialog — edit', () => {
   beforeEach(() => mockedClient.mockReset());
 

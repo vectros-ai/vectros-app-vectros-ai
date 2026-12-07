@@ -3,6 +3,28 @@
 All notable changes to app.vectros.ai are documented here.
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## 0.24.0 — 2026-12-06
+
+### Changed
+
+- **The owner-scope box on Search and Ask takes up to 50 entries, and one namespace may repeat**, meaning any of its values: `org:a, org:b` searches content in either org. An entry named twice, or a second namespace named more than once, is flagged in the box and not sent. Needs API 0.52.0 or later.
+- **The app is built on SDK 0.52.0.**
+- **The Ownership help says a Custom scope must use a namespace registered for the app context.** API 0.52.0 or later refuses one that does not.
+- **Two new indexing failure reasons are shown as errors, with the API's explanation:** semantic indexing that could not finish in one run (`INDEXING_DEADLINE_EXCEEDED`), and text over the indexing size limit (`INDEXING_TOO_LARGE`). Needs API 0.52.0 or later.
+- **The delete confirmation for a record says an audit entry is written only when the record's type keeps version history.** With API 0.52.0 or later, deleting a record of a type with version history turned off leaves only a tombstone.
+- **History names the API key (`key:<keyId>`) as the author of a change made with the account's root key or a scoped token minted without a user**, and shows a Deleted entry when a record of a type that keeps version history, or an unfinished document upload, is removed because its expiration passed. Needs API 0.52.0 or later.
+
+### Fixed
+
+- **A failed save in the Add document, Edit document and Folder dialogs now shows the server's message** under the general error, as the record editor already did.
+- **In the Edit document dialog and the record editor, an Overwrite that fails for a reason other than a newer version now shows that error and the server's message.** It showed the version-conflict notice again.
+
+### Security
+
+- **Signing out no longer remembers the page you left** as the place to return to at the next sign-in.
+- **Updated React Router to 8.5.3** to pick up fixes for published security advisories.
+- **Updated the `cross-spawn` build-time dependency to 7.1.2** to pick up a fix for a published command-injection advisory on Windows.
+
 ## 0.23.0 — 2026-11-25
 
 ### Changed

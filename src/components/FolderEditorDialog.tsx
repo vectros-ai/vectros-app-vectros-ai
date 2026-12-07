@@ -24,9 +24,10 @@ import {
   Select,
   Stack,
   TextField,
+  Typography,
 } from '@mui/material';
 import type { SelectChangeEvent } from '@mui/material';
-import { ApiErrorAlert, SubmitButton } from '@vectros-ai/react';
+import { ApiErrorAlert, SubmitButton, extractErrorMessage } from '@vectros-ai/react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -112,6 +113,9 @@ export function FolderEditorDialog({
     },
   });
 
+  // The server's message on a failed save (e.g. a 400 naming the cause), shown under the generic line.
+  const serverDetail = extractErrorMessage(mutation.error);
+
   const canSave =
     name.trim() !== '' &&
     !mutation.isPending &&
@@ -129,6 +133,11 @@ export function FolderEditorDialog({
           {mutation.isError && (
             <ApiErrorAlert error={mutation.error}>
               <FormattedMessage id="folderEditor.error" />
+              {serverDetail && (
+                <Typography variant="caption" component="p" sx={{ mt: 0.5, opacity: 0.85 }}>
+                  {serverDetail}
+                </Typography>
+              )}
             </ApiErrorAlert>
           )}
           <TextField

@@ -72,7 +72,7 @@ describe('OwnershipScopeFilter', () => {
       );
       expect(
         screen.getByText(
-          new RegExp(`separate up to ${MAX_SCOPE_FILTERS} dimensions with commas`, 'i'),
+          new RegExp(`separate up to ${MAX_SCOPE_FILTERS} entries with commas`, 'i'),
         ),
       ).toBeInTheDocument();
       expect(screen.queryByText(/ownershipScope\./)).not.toBeInTheDocument();
@@ -82,16 +82,34 @@ describe('OwnershipScopeFilter', () => {
     // three are distinguishable on screen. They previously collapsed into one
     // sentence, which hid which rule was broken and forced the cap to be
     // restated as a literal beside `MAX_SCOPE_FILTERS`.
-    it('names the duplicated namespace — otherwise the filter is silently dropped', () => {
+    it('names the entry named twice — otherwise the filter is silently dropped', () => {
       // The failure this guards: an unusable multi-filter yields NO ownership
       // narrowing at all, so the results silently widen. The error state is the
       // only thing telling the user their filter is not being applied.
       render(
         <TestProviders>
+          <OwnershipScopeFilter value="org:a, org:a" onChange={vi.fn()} allowMultiple />
+        </TestProviders>,
+      );
+      expect(screen.getByText(/“org:a” is named more than once/i)).toBeInTheDocument();
+    });
+
+    it('names both namespaces when a second one repeats', () => {
+      render(
+        <TestProviders>
+          <OwnershipScopeFilter value="org:a, org:b, client:x, client:y" onChange={vi.fn()} allowMultiple />
+        </TestProviders>,
+      );
+      expect(screen.getByText(/only one namespace may repeat: “org” and “client” both do/i)).toBeInTheDocument();
+    });
+
+    it('accepts one repeated namespace (any of its values)', () => {
+      render(
+        <TestProviders>
           <OwnershipScopeFilter value="org:a, org:b" onChange={vi.fn()} allowMultiple />
         </TestProviders>,
       );
-      expect(screen.getByText(/“org” is named more than once/i)).toBeInTheDocument();
+      expect(screen.queryByText(/named more than once|only one namespace may repeat/i)).not.toBeInTheDocument();
     });
 
     it('reports the cap from the shared constant, not a second copy of the number', () => {

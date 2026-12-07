@@ -97,7 +97,7 @@ describe('SearchPage', () => {
       content: vi.fn().mockResolvedValue({
         totalResults: 2,
         results: [
-          { documentId: 'doc_1', sourceType: 'PartnerDocument', chunkText: 'doc match' },
+          { documentId: 'doc_1', sourceType: 'Document', chunkText: 'doc match' },
           { documentId: 'rec_1', sourceType: 'GenericRecord', chunkText: 'record match' },
         ],
       }),
@@ -209,14 +209,29 @@ describe('SearchPage', () => {
     expect(Object.keys(last)).not.toContain('scope');
   });
 
-  // Each namespace may be named at most once — the API rejects a repeat, so the
-  // box must not fire the request at all.
-  it('never sends a filter naming one namespace twice', async () => {
+  // One namespace may repeat (any of its values), so 'org:a, org:b' is sent as
+  // scopeFilters; the same entry named twice is refused by the API, so the box
+  // must not fire the request at all.
+  it('sends a repeated namespace as scopeFilters', async () => {
     const user = userEvent.setup();
     const content = vi.fn().mockResolvedValue({ results: [] });
     stub({ content });
     renderPage();
     await user.type(screen.getByRole('textbox', { name: /owner scope/i }), 'org:a, org:b');
+    await runSearch('hello');
+
+    await vi.waitFor(() => expect(content).toHaveBeenCalled());
+    const last = content.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(last['scopeFilters']).toEqual(['org:a', 'org:b']);
+    expect(Object.keys(last)).not.toContain('scope');
+  });
+
+  it('never sends a filter naming the same entry twice', async () => {
+    const user = userEvent.setup();
+    const content = vi.fn().mockResolvedValue({ results: [] });
+    stub({ content });
+    renderPage();
+    await user.type(screen.getByRole('textbox', { name: /owner scope/i }), 'org:a, org:a');
     await runSearch('hello');
 
     await vi.waitFor(() => expect(content).toHaveBeenCalled());
@@ -234,7 +249,7 @@ describe('SearchPage', () => {
         results: [
           {
             documentId: 'doc_1',
-            sourceType: 'PartnerDocument',
+            sourceType: 'Document',
             metadata: { title: 'Q1 Financial Report' },
           },
         ],
@@ -251,7 +266,7 @@ describe('SearchPage', () => {
   it('shows the semantic similarity for vector-backed results', async () => {
     stub({
       content: vi.fn().mockResolvedValue({
-        results: [{ documentId: 'doc_1', sourceType: 'PartnerDocument', semanticScore: 0.92 }],
+        results: [{ documentId: 'doc_1', sourceType: 'Document', semanticScore: 0.92 }],
       }),
     });
 
@@ -272,7 +287,7 @@ describe('SearchPage', () => {
         results: [
           {
             documentId: 'doc_1',
-            sourceType: 'PartnerDocument',
+            sourceType: 'Document',
             createdAt: '2026-03-04T05:06:07.000Z',
           },
         ],
@@ -321,7 +336,7 @@ describe('SearchPage', () => {
         .mockResolvedValueOnce({ results: [] })
         .mockResolvedValue({
           totalResults: 1,
-          results: [{ documentId: 'doc_1', sourceType: 'PartnerDocument', chunkText: 'Now indexed.' }],
+          results: [{ documentId: 'doc_1', sourceType: 'Document', chunkText: 'Now indexed.' }],
         });
       stub({ content });
       renderPage();
@@ -342,7 +357,7 @@ describe('SearchPage', () => {
         .fn()
         .mockResolvedValueOnce({
           totalResults: 1,
-          results: [{ documentId: 'doc_a', sourceType: 'PartnerDocument', chunkText: 'First.' }],
+          results: [{ documentId: 'doc_a', sourceType: 'Document', chunkText: 'First.' }],
         })
         .mockImplementationOnce(() => new Promise((resolve) => { resolveRerun = resolve; }))
         .mockResolvedValue({ results: [] });
@@ -362,7 +377,7 @@ describe('SearchPage', () => {
 
       resolveRerun({
         totalResults: 1,
-        results: [{ documentId: 'doc_b', sourceType: 'PartnerDocument', chunkText: 'Second.' }],
+        results: [{ documentId: 'doc_b', sourceType: 'Document', chunkText: 'Second.' }],
       });
       expect(await screen.findByText('Second.')).toBeInTheDocument();
       expect(content).toHaveBeenCalledTimes(2);
@@ -389,7 +404,7 @@ describe('SearchPage', () => {
       // never asked for, and every search is billed.
       const firstPage = Array.from({ length: 25 }, (_, i) => ({
         documentId: `doc_${i}`,
-        sourceType: 'PartnerDocument',
+        sourceType: 'Document',
         chunkText: `hit ${i}`,
       }));
       const content = vi
@@ -397,7 +412,7 @@ describe('SearchPage', () => {
         .mockResolvedValueOnce({ totalResults: 30, results: firstPage })
         .mockResolvedValueOnce({
           totalResults: 30,
-          results: [{ documentId: 'doc_25', sourceType: 'PartnerDocument', chunkText: 'page two hit' }],
+          results: [{ documentId: 'doc_25', sourceType: 'Document', chunkText: 'page two hit' }],
         })
         .mockResolvedValue({ totalResults: 30, results: firstPage });
       stub({ content });
@@ -422,7 +437,7 @@ describe('SearchPage', () => {
       // (and billed) and re-issue page one on top of it.
       const firstPage = Array.from({ length: 25 }, (_, i) => ({
         documentId: `doc_${i}`,
-        sourceType: 'PartnerDocument',
+        sourceType: 'Document',
         chunkText: `hit ${i}`,
       }));
       let resolvePageTwo: (value: unknown) => void = () => {};
@@ -445,7 +460,7 @@ describe('SearchPage', () => {
 
       resolvePageTwo({
         totalResults: 30,
-        results: [{ documentId: 'doc_25', sourceType: 'PartnerDocument', chunkText: 'page two hit' }],
+        results: [{ documentId: 'doc_25', sourceType: 'Document', chunkText: 'page two hit' }],
       });
       expect(await screen.findByText('page two hit')).toBeInTheDocument();
       expect(content).toHaveBeenCalledTimes(2);
@@ -463,13 +478,13 @@ describe('SearchPage', () => {
                   totalResults: 30,
                   results: Array.from({ length: 25 }, (_, i) => ({
                     documentId: `${query}_${i}`,
-                    sourceType: 'PartnerDocument',
+                    sourceType: 'Document',
                     chunkText: `${query} hit ${i}`,
                   })),
                 }
               : {
                   totalResults: 30,
-                  results: [{ documentId: `${query}_25`, sourceType: 'PartnerDocument', chunkText: `${query} page two` }],
+                  results: [{ documentId: `${query}_25`, sourceType: 'Document', chunkText: `${query} page two` }],
                 },
           ),
         );
@@ -533,7 +548,7 @@ describe('SearchPage', () => {
         .mockResolvedValueOnce({ results: [] })
         .mockResolvedValue({
           totalResults: 1,
-          results: [{ documentId: 'doc_2', sourceType: 'PartnerDocument', chunkText: 'Trimmed match.' }],
+          results: [{ documentId: 'doc_2', sourceType: 'Document', chunkText: 'Trimmed match.' }],
         });
       stub({ content });
       renderPage();
@@ -555,7 +570,7 @@ describe('SearchPage', () => {
         .mockResolvedValueOnce({ results: [] })
         .mockResolvedValue({
           totalResults: 1,
-          results: [{ documentId: 'doc_3', sourceType: 'PartnerDocument', chunkText: 'Arrived on retry.' }],
+          results: [{ documentId: 'doc_3', sourceType: 'Document', chunkText: 'Arrived on retry.' }],
         });
       stub({ content });
       renderPage();
@@ -575,7 +590,7 @@ describe('SearchPage', () => {
         .mockRejectedValueOnce(new Error('upstream failed'))
         .mockResolvedValue({
           totalResults: 1,
-          results: [{ documentId: 'doc_4', sourceType: 'PartnerDocument', chunkText: 'Back up.' }],
+          results: [{ documentId: 'doc_4', sourceType: 'Document', chunkText: 'Back up.' }],
         });
       stub({ content });
       renderPage();
@@ -595,11 +610,11 @@ describe('SearchPage', () => {
         .fn()
         .mockResolvedValueOnce({
           totalResults: 1,
-          results: [{ documentId: 'doc_5', sourceType: 'PartnerDocument', chunkText: 'First pass.' }],
+          results: [{ documentId: 'doc_5', sourceType: 'Document', chunkText: 'First pass.' }],
         })
         .mockResolvedValue({
           totalResults: 1,
-          results: [{ documentId: 'doc_6', sourceType: 'PartnerDocument', chunkText: 'Second pass.' }],
+          results: [{ documentId: 'doc_6', sourceType: 'Document', chunkText: 'Second pass.' }],
         });
       stub({ content });
       renderPage();
@@ -617,7 +632,7 @@ describe('SearchPage', () => {
   it('warns when results came back degraded', async () => {
     stub({
       content: vi.fn().mockResolvedValue({
-        results: [{ documentId: 'doc_1', sourceType: 'PartnerDocument' }],
+        results: [{ documentId: 'doc_1', sourceType: 'Document' }],
         degraded: true,
         degradedLegs: ['vector'],
       }),
@@ -780,14 +795,14 @@ describe('SearchPage', () => {
   it('loads more results past the first page via offset', async () => {
     const firstPage = Array.from({ length: 25 }, (_, i) => ({
       documentId: `doc_${i}`,
-      sourceType: 'PartnerDocument',
+      sourceType: 'Document',
     }));
     const content = vi
       .fn()
       .mockResolvedValueOnce({ totalResults: 30, results: firstPage })
       .mockResolvedValueOnce({
         totalResults: 30,
-        results: [{ documentId: 'doc_25', sourceType: 'PartnerDocument' }],
+        results: [{ documentId: 'doc_25', sourceType: 'Document' }],
       });
     stub({ content });
     renderPage();

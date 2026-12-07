@@ -65,7 +65,12 @@ export function OwnershipScopeFilter({
       case 'duplicate':
         return intl.formatMessage(
           { id: 'ownershipScope.filterInvalidMultiDuplicate' },
-          { namespace: multiError.namespace },
+          { entry: multiError.entry },
+        );
+      case 'secondRepeat':
+        return intl.formatMessage(
+          { id: 'ownershipScope.filterInvalidMultiSecondRepeat' },
+          { first: multiError.first, second: multiError.second },
         );
       case 'tooMany':
         return intl.formatMessage(

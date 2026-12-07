@@ -122,6 +122,44 @@ describe('DocumentEditDialog — version conflict (409)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.t save this document/i);
     expect(screen.queryByText(/changed since you opened it/i)).not.toBeInTheDocument();
   });
+
+  it('a 400 with a server message shows it under the generic line', async () => {
+    const user = userEvent.setup();
+    const message = 'The searchable text is larger than the 1 MiB that semantic and hybrid indexing accept.';
+    stub(vi.fn().mockRejectedValue(Object.assign(new Error('Bad Request'), { statusCode: 400, body: { message } })));
+    renderDialog({ document: DOC });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/couldn.t save this document/i);
+    expect(alert).toHaveTextContent(message);
+  });
+
+  it('an overwrite refused for another reason replaces the conflict notice with the error and its message', async () => {
+    const user = userEvent.setup();
+    const message = 'The searchable text is larger than the 1 MiB that semantic and hybrid indexing accept.';
+    stub(
+      vi
+        .fn()
+        .mockRejectedValueOnce({ statusCode: 409 })
+        .mockRejectedValueOnce(Object.assign(new Error('Bad Request'), { statusCode: 400, body: { message } })),
+    );
+    renderDialog({ document: DOC });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const conflictAlert = await screen.findByRole('alert');
+    await user.click(within(conflictAlert).getByRole('button', { name: /overwrite anyway/i }));
+    await vi.waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message));
+    expect(screen.queryByText(/changed since you opened it/i)).not.toBeInTheDocument();
+  });
+
+  it('an error with no body message shows only the generic line', async () => {
+    const user = userEvent.setup();
+    stub(vi.fn().mockRejectedValue(new Error('network down')));
+    renderDialog({ document: DOC });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).not.toHaveTextContent('network down');
+    expect(alert.querySelectorAll('p.MuiTypography-caption')).toHaveLength(0);
+  });
 });
 
 describe('DocumentEditDialog — folder placement', () => {

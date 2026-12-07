@@ -55,6 +55,22 @@ describe('IndexFailureAlert', () => {
     expect(screen.getByRole('alert').className).toContain('MuiAlert-standardWarning');
   });
 
+  it('uses an error severity for a deadline stop (the item may not be findable at all)', () => {
+    renderAlert('FAILED', { code: 'INDEXING_DEADLINE_EXCEEDED', message: 'Semantic indexing could not finish.' });
+    const alert = screen.getByRole('alert');
+    expect(alert.className).toContain('MuiAlert-standardError');
+    expect(alert).toHaveTextContent('Semantic indexing could not finish.');
+  });
+
+  it('uses an error severity for text over the size limit, and shows the backend message', () => {
+    const message = 'The text is too large to index in one run; split the document or file into parts under 1 MiB.';
+    renderAlert('FAILED', { code: 'INDEXING_TOO_LARGE', message });
+    const alert = screen.getByRole('alert');
+    expect(alert.className).toContain('MuiAlert-standardError');
+    expect(alert).toHaveTextContent(message);
+    expect(alert).not.toHaveTextContent(/indexing failed/i);
+  });
+
   it('uses an error severity for a fully-broken code', () => {
     renderAlert('FAILED', { code: 'SOURCE_UNAVAILABLE', message: 'Source is gone.' });
     expect(screen.getByRole('alert').className).toContain('MuiAlert-standardError');

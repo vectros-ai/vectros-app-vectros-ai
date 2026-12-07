@@ -157,12 +157,13 @@ export function validateScopeFilter(raw: string): ScopeNamespaceError | null {
  * {@link MAX_SCOPE_NAMESPACES}, which bounds how many scopes ONE ITEM may
  * carry — a query may narrow by more dimensions than a single item holds.
  */
-export const MAX_SCOPE_FILTERS = 16;
+export const MAX_SCOPE_FILTERS = 50;
 
 /** Why a multi-dimension ownership filter string isn't usable. */
 export type ScopeFiltersError =
   | { readonly code: 'entry'; readonly index: number; readonly raw: string }
-  | { readonly code: 'duplicate'; readonly namespace: string }
+  | { readonly code: 'duplicate'; readonly entry: string }
+  | { readonly code: 'secondRepeat'; readonly first: string; readonly second: string }
   | { readonly code: 'tooMany'; readonly max: number };
 
 /**
@@ -183,23 +184,31 @@ export function splitScopeFilters(raw: string): string[] {
 
 /**
  * Validate a multi-dimension ownership filter (`org:<id>, client:<id>`).
- * Returns null when savable. Enforces exactly what the API does: every entry a
- * well-formed `namespace:value`, each namespace named at most once, and at most
- * {@link MAX_SCOPE_FILTERS} entries.
+ * Returns null when savable. Enforces exactly what the API does, in its order:
+ * at most {@link MAX_SCOPE_FILTERS} entries, every entry a well-formed
+ * `namespace:value`, ONE namespace may repeat (meaning any of its values: a
+ * second repeated namespace is refused), and no entry named twice.
  */
 export function validateScopeFilters(raw: string): ScopeFiltersError | null {
   const entries = splitScopeFilters(raw);
-  const seen = new Set<string>();
+  if (entries.length > MAX_SCOPE_FILTERS) {
+    return { code: 'tooMany', max: MAX_SCOPE_FILTERS };
+  }
+  const seenEntries = new Set<string>();
+  const seenNamespaces = new Set<string>();
+  let repeated: string | null = null;
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i] as string;
     if (validateScopeFilter(entry) !== null) return { code: 'entry', index: i, raw: entry };
     // Non-null: validateScopeFilter already accepted the grammar.
     const ns = (parseScopeEntry(entry) as ScopeEntry).namespace;
-    if (seen.has(ns)) return { code: 'duplicate', namespace: ns };
-    seen.add(ns);
-  }
-  if (entries.length > MAX_SCOPE_FILTERS) {
-    return { code: 'tooMany', max: MAX_SCOPE_FILTERS };
+    if (seenNamespaces.has(ns) && ns !== repeated) {
+      if (repeated !== null) return { code: 'secondRepeat', first: repeated, second: ns };
+      repeated = ns;
+    }
+    seenNamespaces.add(ns);
+    if (seenEntries.has(entry)) return { code: 'duplicate', entry };
+    seenEntries.add(entry);
   }
   return null;
 }

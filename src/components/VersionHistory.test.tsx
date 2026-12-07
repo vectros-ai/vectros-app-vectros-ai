@@ -129,6 +129,24 @@ describe('VersionHistory', () => {
     expect(via[0]?.getAttribute('title')).toBe('records_create');
   });
 
+  it('shows the API key behind a change and a system expiry as they come (0.52.0 history)', () => {
+    render(
+      <TestProviders>
+        <VersionHistory
+          versions={[
+            v({ id: 'a', changeType: 'UPDATE', createdAt: '2026-06-01T00:00:00Z', changedBy: 'key:key_77', changedFields: { fields: ['title'] } as never }),
+            v({ id: 'b', changeType: 'DELETE', createdAt: '2026-06-09T00:00:00Z', changedBy: 'SYSTEM', changeReason: 'Expired by its time to live' }),
+          ]}
+        />
+      </TestProviders>,
+    );
+    expect(screen.getByText('key:key_77')).toBeInTheDocument();
+    expect(screen.getByText('SYSTEM')).toBeInTheDocument();
+    expect(screen.getByText('Deleted')).toBeInTheDocument();
+    expect(screen.getByText(/Expired by its time to live/)).toBeInTheDocument();
+    expect(screen.getByText('Changed: title')).toBeInTheDocument();
+  });
+
   it('still shows an execution kind it does not know, by its own name', () => {
     render(
       <TestProviders>

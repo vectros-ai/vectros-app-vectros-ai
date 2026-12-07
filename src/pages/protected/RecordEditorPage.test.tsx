@@ -562,6 +562,31 @@ describe('RecordEditorPage — edit', () => {
     expect(await screen.findByText('detail:rec_1')).toBeInTheDocument();
   });
 
+  it('an overwrite refused for another reason replaces the conflict notice with the error and its message', async () => {
+    const user = userEvent.setup();
+    const message = 'Field n is out of range.';
+    const getRecord = vi.fn().mockResolvedValue({
+      id: 'rec_1',
+      typeName: 'intake_form',
+      schemaId: 'schema_abc',
+      version: 3,
+      payload: { n: 1 },
+    });
+    const updateRecord = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('conflict'), { statusCode: 409 }))
+      .mockRejectedValueOnce(Object.assign(new Error('Bad Request'), { statusCode: 400, body: { message } }));
+    renderEditor('/records/rec_1/edit', { records: { getRecord, updateRecord } });
+
+    await screen.findByDisplayValue(/"n": 1/);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/changed since you opened it/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Overwrite anyway' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/changed since you opened it/i)).not.toBeInTheDocument();
+  });
+
   it('on a 409 conflict, reload-latest reseeds the editor from the server', async () => {
     const user = userEvent.setup();
     const getRecord = vi

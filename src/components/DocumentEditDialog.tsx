@@ -32,6 +32,7 @@ import {
   Select,
   Stack,
   TextField,
+  Typography,
 } from '@mui/material';
 import type { SelectChangeEvent } from '@mui/material';
 import {
@@ -39,6 +40,7 @@ import {
   RecordFormFields,
   SubmitButton,
   coerceFieldValue,
+  extractErrorMessage,
   isReservedPayloadKey,
   isVersionConflict,
   stripReservedPayloadKeys,
@@ -141,9 +143,11 @@ export function DocumentEditDialog({
       onClose();
     },
     onError: (err) => {
-      if (isVersionConflict(err)) setConflict(true);
+      // Any other failure (an overwrite refused for another reason, say) replaces the conflict notice with the error and its server message.
+      setConflict(isVersionConflict(err));
     },
   });
+  const serverDetail = extractErrorMessage(mutation.error);
 
   // Discard local edits and refetch the latest document — the parent owns the
   // document query, so invalidating it reseeds this dialog (the effect above)
@@ -194,6 +198,12 @@ export function DocumentEditDialog({
             mutation.isError && (
               <ApiErrorAlert error={mutation.error}>
                 <FormattedMessage id="documentEdit.error" />
+                {/* The server's message on a failed save (e.g. a 400 naming the cause), shown under the generic line. */}
+                {serverDetail && (
+                  <Typography variant="caption" component="p" sx={{ mt: 0.5, opacity: 0.85 }}>
+                    {serverDetail}
+                  </Typography>
+                )}
               </ApiErrorAlert>
             )
           )}

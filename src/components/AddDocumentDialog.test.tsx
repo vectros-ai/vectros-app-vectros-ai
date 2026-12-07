@@ -433,6 +433,41 @@ describe('AddDocumentDialog — ingest mode', () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
+  it('a failed ingest shows the server message under the generic line when the error carries one', async () => {
+    const user = userEvent.setup();
+    const message = "Scope namespace 'zzz' is not registered for this context.";
+    stub({
+      ingestDocument: vi
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('Bad Request'), { statusCode: 400, body: { message } })),
+    });
+
+    const { onClose } = renderDialog();
+    await user.click(screen.getByRole('button', { name: /ingest text/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Notes');
+    await user.type(screen.getByRole('textbox', { name: /text content/i }), 'Body text');
+    await user.click(screen.getByRole('button', { name: 'Ingest' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(message);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('a failed ingest whose error has no body message shows only the generic line', async () => {
+    const user = userEvent.setup();
+    stub({ ingestDocument: vi.fn().mockRejectedValue(new Error('network down')) });
+
+    renderDialog();
+    await user.click(screen.getByRole('button', { name: /ingest text/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Notes');
+    await user.type(screen.getByRole('textbox', { name: /text content/i }), 'Body text');
+    await user.click(screen.getByRole('button', { name: 'Ingest' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).not.toHaveTextContent('network down');
+    expect(alert.querySelectorAll('p.MuiTypography-caption')).toHaveLength(0);
+  });
+
   it('keeps the submit disabled until both title and text are present', async () => {
     const user = userEvent.setup();
     stub({ ingestDocument: vi.fn() });

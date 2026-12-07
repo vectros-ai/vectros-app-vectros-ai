@@ -57,6 +57,7 @@ import {
   SubmitButton,
   coerceFieldValue,
   distinctTypes,
+  extractErrorMessage,
   isReservedPayloadKey,
   schemasForSurface,
   validateFields,
@@ -351,6 +352,9 @@ export function AddDocumentDialog({
     },
   });
 
+  // The server's message on a failed save (e.g. a 400 naming the cause), shown under the generic line.
+  const serverDetail = extractErrorMessage(mutation.error);
+
   const fileTooLarge = file !== null && file.size > MAX_UPLOAD_BYTES;
   const fileEmpty = file !== null && file.size === 0;
   // A selected type must have finished resolving to its governing schema
@@ -376,6 +380,11 @@ export function AddDocumentDialog({
           {mutation.isError && (
             <ApiErrorAlert error={mutation.error}>
               <FormattedMessage id="addDocument.error" />
+              {serverDetail && (
+                <Typography variant="caption" component="p" sx={{ mt: 0.5, opacity: 0.85 }}>
+                  {serverDetail}
+                </Typography>
+              )}
             </ApiErrorAlert>
           )}
           {existingUnchanged && (

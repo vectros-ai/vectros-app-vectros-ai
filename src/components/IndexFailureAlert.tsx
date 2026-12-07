@@ -34,9 +34,14 @@ interface IndexFailureAlertProps {
 }
 
 /** Failure codes under which at least one index leg still serves the content,
- *  so it remains partly findable — a warning rather than a hard failure. The
- *  fully-broken codes (`INDEXING_FAILED`, `SOURCE_UNAVAILABLE`) and the
- *  server-side `INTERNAL` fall through to `error`. */
+ *  so it remains partly findable — a warning rather than a hard failure.
+ *  `INDEXING_DEADLINE_EXCEEDED` is NOT here: a semantic-only item, or one
+ *  stopped a second time, is not findable at all, and the alert cannot tell
+ *  those from a hybrid item whose keyword search still serves it, so it is an
+ *  error, for that hybrid item too (its message does not promise keyword
+ *  findability). The
+ *  fully-broken codes (`INDEXING_FAILED`, `SOURCE_UNAVAILABLE`,
+ *  `INDEXING_TOO_LARGE`) and the server-side `INTERNAL` fall through to `error`. */
 const PARTLY_FINDABLE_CODES: ReadonlySet<string> = new Set([
   'TEXT_INDEX_FAILED',
   'EMBEDDING_FAILED',

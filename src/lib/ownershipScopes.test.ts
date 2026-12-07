@@ -185,9 +185,10 @@ describe('validateScopeFilter', () => {
 
 // ---------------------------------------------------------------------------
 // Multi-dimension ownership filters — `/v1/search` + `/v1/rag` `scopeFilters`.
-// The rules mirror the API's own: every entry a well-formed `namespace:value`,
-// each namespace at most once, at most MAX_SCOPE_FILTERS entries, and the array
-// mutually exclusive with the singular `scope`.
+// The rules mirror the API's own: at most MAX_SCOPE_FILTERS entries, every
+// entry a well-formed `namespace:value`, ONE namespace may repeat (any of its
+// values), no entry named twice, and the array mutually exclusive with the
+// singular `scope`.
 // ---------------------------------------------------------------------------
 describe('splitScopeFilters', () => {
   it('trims each entry and drops blanks, so a trailing comma is not an error', () => {
@@ -212,8 +213,22 @@ describe('validateScopeFilters', () => {
     });
   });
 
-  it('rejects a namespace named twice — the API refuses the repeat', () => {
-    expect(validateScopeFilters('org:a, org:b')).toEqual({ code: 'duplicate', namespace: 'org' });
+  it('accepts one namespace named more than once — any of its values', () => {
+    expect(validateScopeFilters('org:a, org:b')).toBeNull();
+    expect(validateScopeFilters('org:a, client:x, org:b, org:c')).toBeNull();
+  });
+
+  it('rejects a second repeated namespace, naming both', () => {
+    expect(validateScopeFilters('org:a, org:b, client:x, client:y')).toEqual({
+      code: 'secondRepeat',
+      first: 'org',
+      second: 'client',
+    });
+  });
+
+  it('rejects the same entry named twice', () => {
+    expect(validateScopeFilters('org:a, org:a')).toEqual({ code: 'duplicate', entry: 'org:a' });
+    expect(validateScopeFilters('org:a, client:x, client:x')).toEqual({ code: 'duplicate', entry: 'client:x' });
   });
 
   it(`rejects more than ${MAX_SCOPE_FILTERS} entries`, () => {
@@ -227,7 +242,8 @@ describe('validateScopeFilters', () => {
 describe('scopeFiltersParam / ownershipScopeQueryArgs', () => {
   it('sends nothing at all for an empty or unusable filter', () => {
     expect(scopeFiltersParam('')).toBeUndefined();
-    expect(scopeFiltersParam('org:a, org:b')).toBeUndefined();
+    expect(scopeFiltersParam('org:a, org:a')).toBeUndefined();
+    expect(scopeFiltersParam('org:a, org:b')).toEqual(['org:a', 'org:b']);
     expect(ownershipScopeQueryArgs('')).toEqual({});
     expect(ownershipScopeQueryArgs('nope')).toEqual({});
   });
@@ -279,15 +295,12 @@ describe('validateScopeFilters — edge cases the multi box actually receives', 
     expect(ownershipScopeQueryArgs(',,,')).toEqual({});
   });
 
-  it('reports the duplicate ahead of the cap when a filter breaks both rules', () => {
-    // The cap check runs after the per-entry loop, so a 17-entry list that also
-    // repeats a namespace reports `duplicate`. Pinned because the message the
-    // user sees for a doubly-broken filter should not drift silently.
-    const entries = Array.from({ length: 16 }, (_, i) => `ns${i}:v`).concat('ns0:other');
-    expect(validateScopeFilters(entries.join(','))).toEqual({
-      code: 'duplicate',
-      namespace: 'ns0',
-    });
+  it('reports the cap ahead of any entry rule when a filter breaks both, as the API does', () => {
+    // The API counts the entries first; a list over the cap that also names an
+    // entry twice reports `tooMany`. Pinned so the user sees the same rule the
+    // API would answer with.
+    const entries = Array.from({ length: MAX_SCOPE_FILTERS }, (_, i) => `ns${i}:v`).concat('ns0:v');
+    expect(validateScopeFilters(entries.join(','))).toEqual({ code: 'tooMany', max: MAX_SCOPE_FILTERS });
   });
 
   it('assembles the full array at exactly the cap', () => {

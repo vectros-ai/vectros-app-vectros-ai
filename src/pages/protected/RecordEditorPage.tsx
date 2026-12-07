@@ -257,6 +257,9 @@ export function RecordEditorPage(): React.JSX.Element {
         // Refresh the displayed "latest version" without reseeding the editor
         // (the user may still want to overwrite their edits).
         void recordQuery.refetch();
+      } else {
+        // Any other failure (an overwrite refused for another reason, say) replaces the conflict notice with the error and its server message.
+        setConflict(false);
       }
     },
   });
