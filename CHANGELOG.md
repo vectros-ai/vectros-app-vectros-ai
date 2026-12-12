@@ -3,6 +3,12 @@
 All notable changes to app.vectros.ai are documented here.
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## 0.24.1 — 2026-12-11
+
+### Changed
+
+- **The app is built on SDK 0.53.0.**
+
 ## 0.24.0 — 2026-12-06
 
 ### Changed
