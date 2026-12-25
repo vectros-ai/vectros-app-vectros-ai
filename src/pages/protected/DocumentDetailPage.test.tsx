@@ -685,6 +685,36 @@ describe('DocumentDetailPage', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('refuses a replacement PDF one byte over the document limit before any request', async () => {
+    const user = userEvent.setup();
+    const uploadDocument = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    stub({
+      getDocument: vi.fn().mockResolvedValue({
+        id: 'doc_1',
+        title: 'Q1 Report',
+        status: 'ACTIVE',
+        externalId: 'q1-report',
+        fileType: 'application/pdf',
+        storeText: false,
+      }),
+      uploadDocument,
+    });
+
+    renderDetail();
+
+    await screen.findByRole('button', { name: 'Replace file' });
+    // A File whose reported size exceeds the document limit (no real bytes allocated).
+    const big = new File(['x'], 'huge.pdf', { type: 'application/pdf' });
+    Object.defineProperty(big, 'size', { value: 51_000_001 });
+    await user.upload(screen.getByLabelText('Replacement file'), big);
+    expect(await screen.findByText(/larger than the 48\.6 MB limit for documents and files of an unrecognized type/i)).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't replace the file/i)).not.toBeInTheDocument();
+    expect(uploadDocument).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('sends the header the re-upload response requires on the replacement PUT', async () => {
     const user = userEvent.setup();
     const uploadDocument = vi.fn().mockResolvedValue({

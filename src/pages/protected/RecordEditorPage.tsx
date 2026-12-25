@@ -213,8 +213,9 @@ export function RecordEditorPage(): React.JSX.Element {
         const trimmedExternalId = externalId.trim();
         return client.records.createRecord({
           body: {
+            // The type name alone: the API picks the schema that applies to the record's
+            // owner, which can differ from the caller's when other `scopes` are chosen.
             typeName: schema.typeName ?? selectedTypeName,
-            schemaId: schema.id,
             payload,
             ...(trimmedExternalId === '' ? {} : { externalId: trimmedExternalId }),
             // Omit `scopes` to inherit the token's full identity; `[]` = private.

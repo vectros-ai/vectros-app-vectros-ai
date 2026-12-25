@@ -14,9 +14,11 @@
 // context in BOTH the live and test tenant. The active selection carries its
 // tenant (activeTenantId); data calls mint/scope to that tenant, NOT the shared
 // `active_tenant` claim.
-//   - OWNER:    every context in EACH tenant the user owns, except the reserved
-//               control-plane context (`listAppContexts` per owned tenant minus
-//               `vectros-admin`). Spans the owner's live + test tenants.
+//   - OWNER:    every context in the live and the test tenant of the ACTIVE
+//               account, except the reserved control-plane context
+//               (`listAppContexts` per tenant minus `vectros-admin`). The
+//               session reaches one account at a time, so another account the
+//               user owns is not listed until it is the active one.
 //   - SUB_USER: contexts where the caller holds an ACTIVE AccessProfile in the
 //               ACTIVE tenant (`listProfilesForPrincipal`, minus reserved). The
 //               principal is `usr_<partnerUserId>` from the active membership.
@@ -110,8 +112,7 @@ async function enumerateOwnerTenant(
 }
 
 /**
- * OWNER enumeration across ALL owned tenants (the user's live + test, and any
- * other tenant where they hold the OWNER role). Per-tenant failures are
+ * OWNER enumeration across the active account's tenants (live + test). Per-tenant failures are
  * tolerated — a glitch listing one tenant's contexts must not blank out the
  * others; the result is the union of whatever succeeded. Throws only if EVERY
  * owned tenant failed (so the caller surfaces the error state).
@@ -255,9 +256,9 @@ export function CurrentContextProvider({
       try {
         let options: AppContextOption[];
         if (role === 'OWNER') {
-          // Span every tenant the user owns (their live + test).
+          // Span the account's live + test tenants.
           options = await enumerateForOwner(
-            memberships.filter((m) => m.role === 'OWNER'),
+            memberships.filter((m) => m.role === 'OWNER' && m.partnerId === activeMembership?.partnerId),
             listAppContexts,
           );
         } else {

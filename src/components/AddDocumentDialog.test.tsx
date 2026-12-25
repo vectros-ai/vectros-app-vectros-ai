@@ -369,6 +369,26 @@ describe('AddDocumentDialog — upload mode', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('refuses a PDF one byte over the document limit up front, and takes a video of the same size', async () => {
+    const user = userEvent.setup();
+    const uploadDocument = vi.fn();
+    stub({ uploadDocument });
+    renderDialog();
+
+    const pdf = new File(['x'], 'long.pdf', { type: 'application/pdf' });
+    Object.defineProperty(pdf, 'size', { value: 51_000_001 });
+    await user.upload(screen.getByLabelText('File'), pdf);
+    expect(screen.getByText(/larger than the 48\.6 MB limit for documents and files of an unrecognized type/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeDisabled();
+
+    const video = new File(['x'], 'clip.mp4', { type: 'video/mp4' });
+    Object.defineProperty(video, 'size', { value: 51_000_001 });
+    await user.upload(screen.getByLabelText('File'), video);
+    expect(screen.queryByText(/larger than the/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeEnabled();
+    expect(uploadDocument).not.toHaveBeenCalled();
+  });
+
   it('shows a clear name + size for the chosen file, with a hint before any selection', async () => {
     const user = userEvent.setup();
     stub({ uploadDocument: vi.fn() });

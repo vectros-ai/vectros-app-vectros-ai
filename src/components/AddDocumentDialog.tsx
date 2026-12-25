@@ -74,7 +74,7 @@ import { formatBytes } from '../lib/formatBytes';
 import { httpsUrlOrNull } from '../lib/httpsUrl';
 import { listAllSchemas } from '../lib/listAllSchemas';
 import { presignedPutHeaders } from '../lib/presignedUpload';
-import { MAX_UPLOAD_BYTES } from '../lib/uploadLimits';
+import { TOO_LARGE_MESSAGE, exceededUploadLimit } from '../lib/uploadLimits';
 import { folderMenuItems } from './folderMenuItems';
 import { OwnershipScopeField } from './OwnershipScopeField';
 import type { OwnershipScopeSelection } from './OwnershipScopeField';
@@ -240,8 +240,9 @@ export function AddDocumentDialog({
         if (!file) throw new Error('no file selected');
         // Backstop the UI guard (canSubmit) so an oversize file can never reach
         // the presigned PUT (which would 200 then fail at index time).
-        if (file.size > MAX_UPLOAD_BYTES) {
-          throw new Error(intl.formatMessage({ id: 'addDocument.fileTooLarge' }));
+        const overLimit = exceededUploadLimit(file);
+        if (overLimit !== null) {
+          throw new Error(intl.formatMessage({ id: TOO_LARGE_MESSAGE[overLimit] }));
         }
         // The upload declares the file's exact length, which must be at least 1 byte.
         if (file.size === 0) {
@@ -355,7 +356,8 @@ export function AddDocumentDialog({
   // The server's message on a failed save (e.g. a 400 naming the cause), shown under the generic line.
   const serverDetail = extractErrorMessage(mutation.error);
 
-  const fileTooLarge = file !== null && file.size > MAX_UPLOAD_BYTES;
+  const exceededLimit = file !== null ? exceededUploadLimit(file) : null;
+  const fileTooLarge = exceededLimit !== null;
   const fileEmpty = file !== null && file.size === 0;
   // A selected type must have finished resolving to its governing schema
   // before submit — otherwise a submit mid-resolution would silently create
@@ -450,9 +452,9 @@ export function AddDocumentDialog({
                   <FormattedMessage id="addDocument.noFileChosen" />
                 </Typography>
               )}
-              {fileTooLarge && (
+              {exceededLimit !== null && (
                 <Typography variant="caption" color="error" sx={{ display: 'block', mt: 0.5 }}>
-                  <FormattedMessage id="addDocument.fileTooLarge" />
+                  <FormattedMessage id={TOO_LARGE_MESSAGE[exceededLimit]} />
                 </Typography>
               )}
               {fileEmpty && (

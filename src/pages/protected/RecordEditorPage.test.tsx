@@ -83,7 +83,6 @@ describe('RecordEditorPage — create', () => {
       expect(createRecord).toHaveBeenCalledWith({
         body: {
           typeName: 'intake_form',
-          schemaId: 'schema_abc',
           payload: { firstName: 'Alice' },
         },
       }),
@@ -113,7 +112,6 @@ describe('RecordEditorPage — create', () => {
       expect(createRecord).toHaveBeenCalledWith({
         body: {
           typeName: 'intake_form',
-          schemaId: 'schema_abc',
           payload: { firstName: 'Alice' },
         },
       }),
@@ -198,7 +196,6 @@ describe('RecordEditorPage — create', () => {
       expect(createRecord).toHaveBeenCalledWith({
         body: {
           typeName: 'intake_form',
-          schemaId: 'schema_abc',
           payload: { firstName: 'Alice' },
           scopes: [],
         },
@@ -228,7 +225,6 @@ describe('RecordEditorPage — create', () => {
       expect(createRecord).toHaveBeenCalledWith({
         body: {
           typeName: 'intake_form',
-          schemaId: 'schema_abc',
           payload: { firstName: 'Alice' },
           scopes: ['group:eng'],
         },
@@ -262,14 +258,13 @@ describe('RecordEditorPage — create', () => {
       expect(createRecord).toHaveBeenCalledWith({
         body: {
           typeName: 'intake_form',
-          schemaId: 'schema_abc',
           payload: { firstName: 'Alice' },
         },
       }),
     );
   });
 
-  it('dedupes a base+variant pair sharing one typeName to a single option, and creates against the recordType-resolved schema (not an arbitrary raw-list row)', async () => {
+  it('dedupes a base+variant pair sharing one typeName to a single option, and creates by type name (no schema id picked from the list)', async () => {
     const user = userEvent.setup();
     const createRecord = vi.fn().mockResolvedValue({ id: 'rec_new', typeName: 'patient' });
     // The raw (unfiltered) list carries BOTH a lineage base and the caller's
@@ -299,10 +294,10 @@ describe('RecordEditorPage — create', () => {
     fireEvent.change(screen.getByLabelText('Payload (JSON)'), { target: { value: '{}' } });
     await user.click(screen.getByRole('button', { name: 'Create record' }));
 
-    // The create used the RESOLVED variant's id, never the base's.
+    // The create names the type; the API resolves the schema for the record's owner.
     await waitFor(() =>
       expect(createRecord).toHaveBeenCalledWith({
-        body: { typeName: 'patient', schemaId: 'variant_1', payload: {} },
+        body: { typeName: 'patient', payload: {} },
       }),
     );
   });
@@ -345,7 +340,6 @@ describe('RecordEditorPage — create', () => {
       expect(createRecord).toHaveBeenCalledWith({
         body: {
           typeName: 'intake_form',
-          schemaId: 'schema_abc',
           payload: { name: 'TEST 1' },
           externalId: 'CNV-1',
         },
@@ -400,7 +394,6 @@ describe('RecordEditorPage — schema-driven form view', () => {
       expect(createRecord).toHaveBeenCalledWith({
         body: {
           typeName: 'intake_form',
-          schemaId: 'schema_abc',
           payload: { firstName: 'Alice' },
         },
       }),
@@ -442,7 +435,6 @@ describe('RecordEditorPage — schema-driven form view', () => {
       expect(createRecord).toHaveBeenCalledWith({
         body: {
           typeName: 'convention',
-          schemaId: 'schema_conv',
           payload: { name: 'TEST 1' },
         },
       }),

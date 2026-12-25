@@ -134,7 +134,7 @@ describe('CurrentContextProvider enumeration', () => {
     expect(listAppContexts).toHaveBeenCalledWith(TENANT, { onlyMine: true });
   });
 
-  it('OWNER: enumerates contexts across ALL owned tenants (live + test)', async () => {
+  it('OWNER: enumerates contexts across the account\'s live + test tenants, not another account\'s', async () => {
     const LIVE = 'tnt_live_0001';
     const TEST = 'tnt_test_0001';
     // The adapter's lister is called once per owned tenant; distinct per-tenant
@@ -158,6 +158,7 @@ describe('CurrentContextProvider enumeration', () => {
           initialMemberships={[
             { tenantId: LIVE, tenantName: 'Live', tenantKind: 'live', role: 'OWNER', status: 'ACTIVE', partnerId: 'ptr_0001' },
             { tenantId: TEST, tenantName: 'Test', tenantKind: 'test', role: 'OWNER', status: 'ACTIVE', partnerId: 'ptr_0001' },
+            { tenantId: 'tnt_other', tenantName: 'Other', tenantKind: 'live', role: 'OWNER', status: 'ACTIVE', partnerId: 'ptr_0002' },
           ]}
           initialTenant={LIVE}
         >
@@ -174,6 +175,7 @@ describe('CurrentContextProvider enumeration', () => {
     ).toBeInTheDocument();
     expect(listAppContexts).toHaveBeenCalledWith(LIVE, { onlyMine: true });
     expect(listAppContexts).toHaveBeenCalledWith(TEST, { onlyMine: true });
+    expect(listAppContexts).toHaveBeenCalledTimes(2);
   });
 
   it('OWNER: tolerates a per-tenant enumeration failure (union of survivors, no error)', async () => {

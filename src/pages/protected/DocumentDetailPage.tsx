@@ -67,7 +67,7 @@ import {
 } from '../../lib/documentLabels';
 import { formatBytes } from '../../lib/formatBytes';
 import { httpsUrlOrNull } from '../../lib/httpsUrl';
-import { MAX_UPLOAD_BYTES } from '../../lib/uploadLimits';
+import { TOO_LARGE_MESSAGE, exceededUploadLimit } from '../../lib/uploadLimits';
 import { presignedPutHeaders } from '../../lib/presignedUpload';
 import { drainPages } from '../../lib/drainPages';
 import { listAllSchemas } from '../../lib/listAllSchemas';
@@ -108,7 +108,7 @@ export function DocumentDetailPage(): React.JSX.Element {
   const replaceInputRef = useRef<HTMLInputElement>(null);
   // A replacement file refused before any request (empty, or over the size limit): the message to show instead of the
   // generic replace error, which would wrongly suggest that trying again helps.
-  const [replacePickError, setReplacePickError] = useState<'addDocument.fileEmpty' | 'addDocument.fileTooLarge' | null>(null);
+  const [replacePickError, setReplacePickError] = useState<'addDocument.fileEmpty' | (typeof TOO_LARGE_MESSAGE)[keyof typeof TOO_LARGE_MESSAGE] | null>(null);
   // The text card's view mode. null = "not chosen yet" — the effective view is
   // then derived from the Markdown-detection default once the text is known.
   const [textView, setTextView] = useState<'rendered' | 'raw' | null>(null);
@@ -226,8 +226,9 @@ export function DocumentDetailPage(): React.JSX.Element {
       if (!doc?.externalId) throw new Error('document has no externalId');
       // Backstop mirror of the add-document guard: an oversize file would PUT
       // "successfully" then land in FAILED at index time with no explanation.
-      if (file.size > MAX_UPLOAD_BYTES) {
-        throw new Error(intl.formatMessage({ id: 'addDocument.fileTooLarge' }));
+      const overLimit = exceededUploadLimit(file);
+      if (overLimit !== null) {
+        throw new Error(intl.formatMessage({ id: TOO_LARGE_MESSAGE[overLimit] }));
       }
       // The upload declares the file's exact length, which must be at least 1 byte.
       if (file.size === 0) {
@@ -299,7 +300,8 @@ export function DocumentDetailPage(): React.JSX.Element {
 
   const handleReplaceFilePicked = (file: File | undefined): void => {
     if (file) {
-      const refused = file.size === 0 ? 'addDocument.fileEmpty' : file.size > MAX_UPLOAD_BYTES ? 'addDocument.fileTooLarge' : null;
+      const overLimit = exceededUploadLimit(file);
+      const refused = file.size === 0 ? 'addDocument.fileEmpty' : overLimit !== null ? TOO_LARGE_MESSAGE[overLimit] : null;
       setReplacePickError(refused);
       if (refused) replaceMutation.reset();
       else replaceMutation.mutate(file);

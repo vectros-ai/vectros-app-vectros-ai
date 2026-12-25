@@ -52,7 +52,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useActiveContextId, useActiveTenantId } from '../auth';
 import { vectrosApiClient } from '../api/vectrosApi';
-import type { DocumentResponse, FolderResponse, SchemaResponse } from '../api/vectrosApi';
+import type { DocumentResponse, FolderResponse, SchemaResponse, Vectros } from '../api/vectrosApi';
 import { dataQueryKeys } from '../lib/dataQueryKeys';
 import { folderMenuItems } from './folderMenuItems';
 
@@ -119,8 +119,9 @@ export function DocumentEditDialog({
         body: {
           title: title.trim(),
           // indexMode is required by the request type but ignored on update;
-          // echo the document's current mode (same string union as the request).
-          indexMode: document.indexMode ?? 'HYBRID',
+          // echo the document's current mode. A response's mode is a plain string,
+          // so it needs a cast to the request's type.
+          indexMode: (document.indexMode ?? 'HYBRID') as Vectros.DocumentRequest.IndexMode,
           // folderId can't be cleared — omit when unset to leave it unchanged.
           ...(folderId === KEEP_FOLDER ? {} : { folderId }),
           // The full edited payload, only when a field was actually touched —

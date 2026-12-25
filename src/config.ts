@@ -52,8 +52,7 @@ export const COGNITO_CONFIG: CognitoConfig = {
  *     search, inference) routes through here, scoped to (tenant, context)
  *     by the token.
  *
- * For staging both URLs typically resolve to the same host (api.staging.
- * vectros.ai); they are split into two env vars so a fork or a
+ * Both URLs typically resolve to the same host (api.vectros.ai); they are split into two env vars so a fork or a
  * future split-domain deployment can point them at different origins.
  */
 export interface ApiConfig {

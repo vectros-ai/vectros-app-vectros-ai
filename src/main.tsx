@@ -89,10 +89,8 @@ const authProvider = new CognitoAuthProvider({
 //     context. The selected context flows through getVectrosApiToken(tenantId,
 //     contextId) → here → mintPartnerApiToken(tenantId, contextId).
 //
-//     Backend dependency: per-context minting. Until per-context minting
-//     deploys, the developer-API mint ignores `?context=` and returns the
-//     caller's default context — so an OWNER can browse the `default` context
-//     against staging today; non-default contexts activate when it ships.
+//     The developer API mints for the context named in `?context=`, or for the
+//     `default` context when none is named.
 setPartnerApiTokenMinter((tenantId, contextId) =>
   authProvider.mintPartnerApiToken(tenantId, contextId),
 );

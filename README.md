@@ -107,7 +107,7 @@ The re-brand surface is deliberately concentrated:
    colors, admin-app URL, privacy/terms URLs. The MUI theme reads from here.
 2. **[`src/i18n/messages.en.json`](src/i18n/messages.en.json)** — all
    user-facing copy. Re-word here, not in JSX.
-3. **[`public/favicon.svg`](public/favicon.svg)** — drop in your icon.
+3. **[`public/favicon.svg`](public/favicon.svg) and [`public/logo.svg`](public/logo.svg)** — drop in your icon and sidebar logo.
 4. **[`.env.example`](.env.example)** + your `.env.local` — point at your own
    Cognito pool + API origin.
 5. **Hosting** — deploy `dist/` to your own static hosting (the reference
@@ -131,7 +131,7 @@ our separation of concerns.
 
 ```
 app-vectros-ai/
-├── public/              # Static assets served at / (favicon)
+├── public/              # Static assets served at / (favicon, logo)
 ├── src/
 │   ├── api/             # SDK client wiring (one VectrosClient per tenant+context)
 │   ├── auth/            # Thin re-export of @vectros-ai/react + the context provider

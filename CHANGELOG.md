@@ -3,6 +3,24 @@
 All notable changes to app.vectros.ai are documented here.
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## 1.0.0 — 2026-12-24
+
+### Changed
+
+- **Built on SDK 1.0.0.**
+
+### Fixed
+
+- **If you own several accounts, the context list shows the contexts of the active account.** Switch accounts in the admin app.
+- After you switch tenant in another tab, an open page moves to the tenant your session is in.
+- A document over 51,000,000 bytes is refused when you choose it, with a message that names the limit. Images, audio, video and archives of
+  a recognized type can be up to 100 MB.
+- A new record that you create for another owner uses the record type's schema that applies to that owner.
+
+### Security
+
+- **Updated the `vite` build tool to 8.1.7** (GHSA-p4f5-76q4-ffq7).
+
 ## 0.24.1 — 2026-12-11
 
 ### Changed
