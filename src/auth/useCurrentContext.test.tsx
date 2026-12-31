@@ -30,7 +30,6 @@ function value(context: string | null): CurrentContextValue {
     contexts: [],
     loading: false,
     error: false,
-    switching: false,
   };
 }
 

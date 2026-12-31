@@ -466,6 +466,49 @@ describe('SearchPage', () => {
       expect(content).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+      ['stops when the API says there is no more, although totalResults is higher', { hasMore: false, totalResults: 30 }, 25, false],
+      ['goes on when the API says there is more, although totalResults is reached', { hasMore: true, totalResults: 25 }, 25, true],
+      ['uses totalResults when the answer has no hasMore', { totalResults: 30 }, 25, true],
+      ['stops at totalResults when the answer has no hasMore', { totalResults: 25 }, 25, false],
+    ])('"Load more" %s', async (_name, page, count, offered) => {
+      const results = Array.from({ length: count }, (_, i) => ({
+        documentId: `doc_${i}`,
+        sourceType: 'Document',
+        chunkText: `hit ${i}`,
+      }));
+      stub({ content: vi.fn().mockResolvedValue({ ...page, results }) });
+      renderPage();
+
+      await runSearch('hello');
+      expect(await screen.findByText('hit 0')).toBeInTheDocument();
+      expect(screen.queryAllByRole('button', { name: 'Load more' })).toHaveLength(offered ? 1 : 0);
+    });
+
+    it('"Load more" goes by the LAST page, and an empty page ends it', async () => {
+      const page = (from: number, count: number) =>
+        Array.from({ length: count }, (_, i) => ({
+          documentId: `doc_${from + i}`,
+          sourceType: 'Document',
+          chunkText: `hit ${from + i}`,
+        }));
+      const content = vi
+        .fn()
+        .mockResolvedValueOnce({ totalResults: 90, hasMore: true, results: page(0, 25) })
+        .mockResolvedValueOnce({ totalResults: 90, hasMore: true, results: page(25, 25) })
+        .mockResolvedValue({ totalResults: 90, hasMore: true, results: [] });
+      stub({ content });
+      renderPage();
+
+      await runSearch('hello');
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Load more' }));
+      expect(await screen.findByText('hit 49')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Load more' }));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument());
+      expect(content.mock.calls.map(([a]) => a.offset)).toEqual([0, 25, 50]);
+    });
+
     describe('automatic refetches never re-walk loaded pages', () => {
       // Production data goes stale after a finite time, and react-query's automatic
       // refetches re-fetch every loaded page of an infinite query. `staleTime: 0`
@@ -626,6 +669,93 @@ describe('SearchPage', () => {
       await user.click(screen.getByRole('button', { name: /refresh results/i }));
       await waitFor(() => expect(content).toHaveBeenCalledTimes(2));
       expect(await screen.findByText('Second pass.')).toBeInTheDocument();
+    });
+  });
+
+  const HIT = { documentId: 'doc_0', sourceType: 'Document', chunkText: 'hit 0' };
+  const NOT_CHECKED =
+    'Some results may be missing because one or more items could not be checked. Searching again may bring them back.';
+  const MEMBERSHIPS =
+    'Some results may be missing. You have access to more groups than one search can check. An administrator can remove access you no longer need.';
+  const DEGRADED =
+    'Some results may be missing — a search engine was temporarily unavailable. Try again for complete results.';
+  it.each([
+    ['that an item could not be checked', { incompleteResults: true, results: [HIT] }, NOT_CHECKED],
+    ['the same with no results', { incompleteResults: true, results: [] }, NOT_CHECKED],
+    ['the same for a reason it does not know', { incompleteResults: true, incompleteReasons: ['new_reason'], results: [HIT] }, NOT_CHECKED],
+    ['too many memberships', { incompleteResults: true, incompleteReasons: ['memberships_limited'], results: [HIT] }, MEMBERSHIPS],
+    ['too many memberships first', { incompleteResults: true, incompleteReasons: ['new_reason', 'memberships_limited'], results: [] }, MEMBERSHIPS],
+    ['nothing on a complete answer', { incompleteResults: false, results: [HIT] }, undefined],
+    ['only the degraded warning when both apply', { incompleteResults: true, degraded: true, results: [HIT] }, DEGRADED],
+    ['the degraded warning when nothing is found', { degraded: true, results: [] }, DEGRADED],
+  ])('says why results may be missing: %s', async (_name, page, text) => {
+    stub({ content: vi.fn().mockResolvedValue({ totalResults: page.results.length, ...page }) });
+    renderPage();
+
+    await runSearch('hello');
+    expect(await screen.findByText(page.results.length > 0 ? 'hit 0' : /no results for/i)).toBeInTheDocument();
+    expect(screen.queryAllByText(/^Some results may be missing/).map((el) => el.textContent)).toEqual(text ? [text] : []);
+  });
+
+  describe('paging', () => {
+    const page = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({ documentId: `doc_${from + i}`, sourceType: 'Document', chunkText: `hit ${from + i}` }));
+    const offsets = (content: { mock: { calls: unknown[][] } }) => content.mock.calls.map(([a]) => (a as { offset: number }).offset);
+    const more = () => screen.queryByRole('button', { name: 'Load more' });
+    const start = async (content: NonNullable<Parameters<typeof stub>[0]['content']>) => {
+      stub({ content });
+      renderPage();
+      await runSearch('hello');
+    };
+
+    it('a later page that fails keeps the results, says so, and can be asked for again', async () => {
+      const content = vi
+        .fn()
+        .mockResolvedValueOnce({ totalResults: 30, hasMore: true, results: page(0, 25) })
+        .mockRejectedValueOnce(new Error('down'))
+        .mockResolvedValue({ totalResults: 30, hasMore: false, results: page(25, 5) });
+      await start(content);
+      await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+      expect(await screen.findByText('Search failed. Please try again.')).toBeInTheDocument();
+      expect(screen.getByText('hit 0')).toBeInTheDocument();
+      expect(screen.getByText('hit 24')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      expect(await screen.findByText('hit 29')).toBeInTheDocument();
+      expect(screen.queryByText('Search failed. Please try again.')).not.toBeInTheDocument();
+      expect(offsets(content)).toEqual([0, 25, 25]); // only the failed page again
+    });
+
+    it('goes on from the number of results it has, also after a short page', async () => {
+      const content = vi
+        .fn()
+        .mockResolvedValueOnce({ totalResults: 90, hasMore: true, results: page(0, 25) })
+        .mockResolvedValueOnce({ totalResults: 90, hasMore: true, results: page(25, 10) })
+        .mockResolvedValue({ totalResults: 90, hasMore: false, results: page(35, 1) });
+      await start(content);
+      await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+      expect(await screen.findByText('hit 34')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      expect(await screen.findByText('hit 35')).toBeInTheDocument();
+      expect(offsets(content)).toEqual([0, 25, 35]);
+    });
+
+    it('asks for no offset over 200, whatever the API says', async () => {
+      const content = vi.fn().mockImplementation(({ offset }: { offset: number }) =>
+        Promise.resolve({ totalResults: 900, hasMore: true, results: page(offset, 25) }));
+      await start(content);
+      for (let next = 25; next <= 200; next += 25) {
+        await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+        await screen.findByText(`hit ${next}`);
+      }
+      expect(more()).not.toBeInTheDocument();
+      expect(offsets(content).at(-1)).toBe(200);
+    });
+
+    it('an empty first page is the end, also when the API says there is more', async () => {
+      await start(vi.fn().mockResolvedValue({ totalResults: 9, hasMore: true, results: [] }));
+      expect(await screen.findByText(/no results for/i)).toBeInTheDocument();
+      expect(more()).not.toBeInTheDocument();
     });
   });
 

@@ -189,10 +189,13 @@ export function SearchPage(): React.JSX.Element {
       });
     },
     initialPageParam: 0,
-    getNextPageParam: (_lastPage, allPages) => {
+    getNextPageParam: (lastPage, allPages) => {
       const loaded = allPages.reduce((n, p) => n + (p.results?.length ?? 0), 0);
-      const total = allPages[0]?.totalResults ?? loaded;
-      if (loaded >= total || loaded > MAX_OFFSET) return undefined;
+      // The API says whether paging can return more. `totalResults` is approximate, so it decides
+      // only when `hasMore` is missing. An empty page always ends paging: the next offset would be
+      // the same one, and every search is billed.
+      const more = lastPage.hasMore ?? loaded < (allPages[0]?.totalResults ?? loaded);
+      if (!more || (lastPage.results?.length ?? 0) === 0 || loaded > MAX_OFFSET) return undefined;
       return loaded; // the next offset
     },
     enabled: submittedQuery !== '',
@@ -251,6 +254,17 @@ export function SearchPage(): React.JSX.Element {
   const totalResults = pages[0]?.totalResults ?? results.length;
   const searchTimeMs = pages[0]?.searchTimeMs;
   const degraded = pages.some((p) => p.degraded === true);
+  const incomplete = pages.some((p) => p.incompleteResults === true);
+  const membershipsLimited = pages.some((p) => p.incompleteReasons?.includes('memberships_limited'));
+
+  // Also shown with no results at all: "no results" alone would say that nothing matches.
+  const missingNotice = (degraded || incomplete) && (
+    <Alert severity="warning" role="alert">
+      <FormattedMessage
+        id={degraded ? 'search.degraded' : membershipsLimited ? 'search.membershipsLimited' : 'search.incomplete'}
+      />
+    </Alert>
+  );
 
   return (
     <Stack spacing={4}>
@@ -391,14 +405,17 @@ export function SearchPage(): React.JSX.Element {
         </Alert>
       ) : searchQuery.isPending ? (
         <LoadingBlock label={intl.formatMessage({ id: 'search.loading' })} />
-      ) : searchQuery.isError ? (
+      ) : searchQuery.isError && searchQuery.data === undefined ? (
         <Alert severity="error" action={refreshButton}>
           <FormattedMessage id="search.error" />
         </Alert>
       ) : results.length === 0 ? (
-        <Alert severity="info" action={refreshButton}>
-          <FormattedMessage id="search.empty" values={{ query: submittedQuery }} />
-        </Alert>
+        <Stack spacing={2}>
+          <Alert severity="info" action={refreshButton}>
+            <FormattedMessage id="search.empty" values={{ query: submittedQuery }} />
+          </Alert>
+          {missingNotice}
+        </Stack>
       ) : (
         <Stack spacing={2}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
@@ -413,15 +430,18 @@ export function SearchPage(): React.JSX.Element {
             {refreshButton}
           </Box>
 
-          {degraded && (
-            <Alert severity="warning" role="alert">
-              <FormattedMessage id="search.degraded" />
-            </Alert>
-          )}
+          {missingNotice}
 
           {results.map((r, index) => (
             <ResultCard key={`${r.documentId ?? 'result'}-${index}`} result={r} folderNameById={folderNameById} />
           ))}
+
+          {/* A next page that failed: what is loaded stays, and the button asks for that page alone again. */}
+          {searchQuery.isFetchNextPageError && !searchQuery.isFetchingNextPage && (
+            <Alert severity="error">
+              <FormattedMessage id="search.error" />
+            </Alert>
+          )}
 
           {searchQuery.hasNextPage && (
             <Button

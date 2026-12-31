@@ -3,6 +3,31 @@
 All notable changes to app.vectros.ai are documented here.
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## 1.1.0 — 2026-12-30
+
+### Changed
+
+- **The context switcher names the account when you belong to several.** It is turned off while a save is under way, for at most 30 seconds.
+- **Built on SDK 1.1.0.**
+
+### Fixed
+
+- **"Load more" in search now stops when there are no more results.** Before, it could stay after the last result, and each press ran
+  another billed search. It could also be missing although more results existed.
+- Search now also says when results may be missing because an item could not be checked, or because you have access to more groups than
+  one search can check. It says so even when nothing was found.
+- When loading more results fails, the results already shown stay.
+- After you switch account in another tab or app, the app no longer reads or saves in the new account while it shows the old one. It moves to the account you are signed in to, and tells you if a change was not sent.
+- If you sign out in another tab, or someone else signs in there, the app now shows this when you return to its tab. Before, it kept showing the last person's data until the next request.
+- The context switcher no longer stays off when a page does not finish loading.
+- A PDF that kept its own text when its scanned pages could not be read can now be read and asked about.
+- When you switch context or account, the record editor starts again, so that text typed for one is not saved in the other. Unsaved text is lost.
+- A link opened while signed out keeps its record type or folder after you sign in. Before, only the page was kept.
+- The help on keeping a file's extracted text says that scans and images are not read with OCR when this is off.
+- A version history whose first page is empty no longer says that there is no history when earlier entries exist.
+- When your sign-in is accepted, or you open a page, but your account cannot be loaded, the app now says so and lets you try again. Before, it showed the empty sign-in form.
+- **Sign out ends your other sign-ins after a break, too.** If the app had been idle for more than an hour, it signed you out here only.
+
 ## 1.0.0 — 2026-12-24
 
 ### Changed

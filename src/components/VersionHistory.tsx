@@ -80,7 +80,7 @@ export function VersionHistory({
   if (versions.length === 0) {
     return (
       <Typography variant="body2" color="text.secondary">
-        <FormattedMessage id="history.empty" />
+        <FormattedMessage id={hasMore ? 'history.moreOnly' : 'history.empty'} />
       </Typography>
     );
   }

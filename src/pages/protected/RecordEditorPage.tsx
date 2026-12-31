@@ -23,7 +23,7 @@
 // is resolved.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   Alert,
@@ -72,7 +72,12 @@ import { formatRecordPayload, isVersionConflict, parseRecordPayload } from '../.
 import { OwnershipScopeField } from '../../components/OwnershipScopeField';
 import type { OwnershipScopeSelection } from '../../components/OwnershipScopeField';
 
+/** The editor starts again on another tenant or context: what was typed for one must not be saved in the other. */
 export function RecordEditorPage(): React.JSX.Element {
+  return <RecordEditor key={`${useActiveTenantId()}:${useActiveContextId()}`} />;
+}
+
+function RecordEditor(): React.JSX.Element {
   const tenant = useActiveTenantId();
   const context = useActiveContextId();
   const intl = useIntl();
@@ -80,6 +85,14 @@ export function RecordEditorPage(): React.JSX.Element {
   const queryClient = useQueryClient();
   const { recordId = '' } = useParams();
   const [searchParams] = useSearchParams();
+  // `onSuccess` still runs after a switch has replaced this editor. It must not move the new page then.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const mode: 'create' | 'edit' = recordId === '' ? 'create' : 'edit';
   // CREATE deep-link: `/records/new?type=<typeName>` pre-selects that type (the
   // "New record" button on the list passes the type the user was viewing).
@@ -247,10 +260,8 @@ export function RecordEditorPage(): React.JSX.Element {
       }
       if (saved.id) {
         void queryClient.invalidateQueries({ queryKey: dataQueryKeys.record(tenant, context, saved.id) });
-        navigate(`/records/${encodeURIComponent(saved.id)}`);
-      } else {
-        navigate('/records');
       }
+      if (mounted.current) navigate(saved.id ? `/records/${encodeURIComponent(saved.id)}` : '/records');
     },
     onError: (err) => {
       if (mode === 'edit' && isVersionConflict(err)) {

@@ -19,7 +19,6 @@ function value(over: Partial<CurrentContextValue>): CurrentContextValue {
     contexts: [],
     loading: false,
     error: false,
-    switching: false,
     ...over,
   };
 }

@@ -4,6 +4,7 @@
 // State machine:
 //
 //   credentials  ──signIn()→ COMPLETE        ──→ navigate(from || '/')
+//                ─signIn()→ COMPLETE, but the user could not be read ──→ accountNotLoaded stage
 //                ─signIn()→ MFA_REQUIRED      ──→ mfa stage
 //                ─signIn()→ (other results)   ──→ "finish setup in admin" error
 //                ─signIn()→ AuthError         ──→ inline error
@@ -30,7 +31,7 @@
 // reached via signInWithRedirect() instead.
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { Alert, Box, Button, CircularProgress, Link, Stack, TextField } from '@mui/material';
@@ -39,12 +40,14 @@ import type { IntlShape } from 'react-intl';
 
 import { useAuth, authErrorToMessage } from '../../auth';
 import type { MfaMethod, SignInResult } from '../../auth';
-import { AuthCard, PasswordField } from '@vectros-ai/react';
+import { AccountNotLoaded, AuthCard, PasswordField } from '@vectros-ai/react';
 import { BRAND } from '../../brand';
 import type { LocationFromState } from '../../lib/routerTypes';
 
 type Stage =
   | { readonly kind: 'credentials' }
+  // The sign-in was accepted, but the user could not be read.
+  | { readonly kind: 'accountNotLoaded'; readonly accountRead: 'FAILED' | 'SIGNED_OUT' }
   | { readonly kind: 'mfa'; readonly methods: ReadonlyArray<MfaMethod> };
 
 function mfaSubtitle(intl: IntlShape, methods: ReadonlyArray<MfaMethod>): string {
@@ -55,13 +58,16 @@ function mfaSubtitle(intl: IntlShape, methods: ReadonlyArray<MfaMethod>): string
 }
 
 export function LoginPage(): React.JSX.Element {
-  const { signIn, confirmSignIn, isAuthenticated, loading } = useAuth();
+  const { signIn, confirmSignIn, isAuthenticated, loading, userReadFailed } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const intl = useIntl();
 
   const fromState = location.state as LocationFromState | null;
-  const fromPath = fromState?.from?.pathname ?? '/';
+  // With the query string: it can hold what the opened page shows.
+  const fromPath = fromState?.from
+    ? `${fromState.from.pathname ?? '/'}${fromState.from.search ?? ''}${fromState.from.hash ?? ''}`
+    : '/';
 
   const [stage, setStage] = useState<Stage>({ kind: 'credentials' });
   const [email, setEmail] = useState('');
@@ -70,9 +76,21 @@ export function LoginPage(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // The user could not be read, as the app was opened or after a sign-in left behind. Not derived in the render: the flag
+  // ends when the way back starts, and the stage stays until that is done.
+  // Before the paint, so that the form does not flash.
+  useLayoutEffect(() => {
+    if (userReadFailed) setStage({ kind: 'accountNotLoaded', accountRead: 'FAILED' });
+  }, [userReadFailed]);
+
   const dispatchResult = (result: SignInResult): void => {
     switch (result.kind) {
       case 'COMPLETE':
+        if (result.accountRead) {
+          setStage({ kind: 'accountNotLoaded', accountRead: result.accountRead });
+          setError(null);
+          return;
+        }
         navigate(fromPath, { replace: true });
         return;
       case 'MFA_REQUIRED':
@@ -125,6 +143,19 @@ export function LoginPage(): React.JSX.Element {
     setError(null);
   };
 
+  if (stage.kind === 'accountNotLoaded') {
+    return (
+      <AccountNotLoaded
+        brandName={BRAND.productName}
+        accountRead={stage.accountRead}
+        onLoaded={() => navigate(fromPath, { replace: true })}
+        onBack={() => {
+          setPassword('');
+          handleBackToSignIn();
+        }}
+      />
+    );
+  }
   // If a valid session already exists, don't show the sign-in form — send the
   // user where they were headed (default home). Submitting credentials while
   // already signed in is rejected by the auth provider, so we redirect first.

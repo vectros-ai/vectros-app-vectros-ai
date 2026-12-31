@@ -22,6 +22,17 @@ describe('documentText', () => {
     },
   );
 
+  it.each(['OCR_FAILED', 'OCR_NOT_FUNDED'])(
+    'a PDF that ends %s has text only when it reports where its text came from',
+    (outcome) => {
+      const kept = { indexStatus: 'INDEXED', extraction: { outcome }, textSource: 'EXTRACTED' };
+      expect(hasNoExtractedText(kept)).toBe(false);
+      expect(askUnavailableReason(kept)).toBeNull();
+      const none = { indexStatus: 'SKIPPED', extraction: { outcome } };
+      expect(askUnavailableReason(none)).toBe('noText');
+    },
+  );
+
   it.each(['PENDING_UPLOAD', 'UPLOADED', 'EXTRACTING'])(
     'a file whose extraction has not reported yet is pending while it is %s',
     (indexStatus) => {

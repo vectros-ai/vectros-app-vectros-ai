@@ -59,15 +59,13 @@ export interface CurrentContextValue {
    * contextId) because the same contextId (e.g. `default`) exists in more than
    * one tenant.
    */
-  readonly setContext: (option: AppContextOption) => Promise<void>;
+  readonly setContext: (option: AppContextOption) => void;
   /** The AppContexts the signed-in user can reach, across their tenants (empty while loading / when none). */
   readonly contexts: ReadonlyArray<AppContextOption>;
   /** True during the initial context enumeration. */
   readonly loading: boolean;
   /** True when enumeration failed (the page surfaces an unavailable state). */
   readonly error: boolean;
-  /** True while a context switch is in flight (token re-mint + refetch). */
-  readonly switching: boolean;
 }
 
 export const CurrentContextContext = createContext<CurrentContextValue | null>(null);
@@ -84,11 +82,10 @@ export function useCurrentContext(): CurrentContextValue {
   return {
     context: null,
     activeTenantId: null,
-    setContext: async () => undefined,
+    setContext: () => undefined,
     contexts: [],
     loading: false,
     error: false,
-    switching: false,
   };
 }
 

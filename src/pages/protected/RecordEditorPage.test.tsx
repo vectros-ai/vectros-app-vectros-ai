@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useParams } from 'react-router';
 import { CurrentTenantProvider } from '@vectros-ai/react';
@@ -12,6 +12,7 @@ import type { TenantMembership } from '@vectros-ai/react';
 
 import { RecordEditorPage } from './RecordEditorPage';
 import { CurrentContextProvider } from '../../auth/CurrentContextProvider';
+import { useCurrentContext } from '../../auth/useCurrentContext';
 import { TestProviders } from '../../test/TestProviders';
 import { pageOf } from '../../test/pageOf';
 
@@ -56,6 +57,73 @@ function renderEditor(initialPath: string, client: unknown): void {
     </TestProviders>,
   );
 }
+
+describe('RecordEditorPage — a switch to another context', () => {
+  beforeEach(() => mockedClient.mockReset());
+
+  function Switch(): React.JSX.Element {
+    const { contexts, setContext } = useCurrentContext();
+    return <button onClick={() => void setContext(contexts[1]!)}>Switch</button>;
+  }
+
+  function renderInTwoContexts(createRecord: unknown): void {
+    mockedClient.mockReturnValue({
+      schemas: {
+        listSchemas: vi.fn().mockResolvedValue(
+          pageOf([{ id: 'schema_abc', allowedSurfaces: ['record'], typeName: 'intake_form', displayName: 'Intake' }]),
+        ),
+      },
+      records: { createRecord },
+    } as never);
+    const context = (contextId: string) => ({ contextId, name: contextId, tenantId: TENANT, tenantKind: 'test' as const });
+    render(
+      <TestProviders initialEntries={['/records/new']}>
+        <CurrentTenantProvider initialMemberships={[OWNER]} initialTenant={TENANT}>
+          <CurrentContextProvider initialContexts={[context('default'), context('other')]} initialContext="default">
+            <Switch />
+            <Routes>
+              <Route path="/records/new" element={<RecordEditorPage />} />
+              <Route path="/records/:recordId" element={<DetailMarker />} />
+            </Routes>
+          </CurrentContextProvider>
+        </CurrentTenantProvider>
+      </TestProviders>,
+    );
+  }
+
+  async function fillIn(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+    await user.click(await screen.findByLabelText('Record type'));
+    await user.click(await screen.findByRole('option', { name: 'Intake' }));
+    fireEvent.change(screen.getByLabelText('Payload (JSON)'), { target: { value: '{"firstName":"Alice"}' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create record' })).toBeEnabled());
+  }
+
+  it('starts the form again, so what was typed cannot be saved there', async () => {
+    const user = userEvent.setup();
+    renderInTwoContexts(vi.fn());
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Switch' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create record' })).toBeDisabled());
+    expect(screen.queryByDisplayValue(/Alice/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Record type')).not.toHaveTextContent('Intake');
+  });
+
+  it('a save answered after the switch does not move the new page', async () => {
+    const user = userEvent.setup();
+    let answer!: (saved: unknown) => void;
+    const createRecord = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    renderInTwoContexts(createRecord);
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Create record' }));
+    await waitFor(() => expect(createRecord).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Switch' }));
+    await act(async () => answer({ id: 'rec_new', typeName: 'intake_form' }));
+
+    expect(screen.queryByText('detail:rec_new')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Record type')).toBeInTheDocument();
+  });
+});
 
 describe('RecordEditorPage — create', () => {
   beforeEach(() => mockedClient.mockReset());

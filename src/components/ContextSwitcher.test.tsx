@@ -7,9 +7,9 @@
 // ---------------------------------------------------------------------------
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 
 import type * as VectrosReact from '@vectros-ai/react';
 
@@ -18,6 +18,9 @@ vi.mock('@vectros-ai/react', async (importOriginal) => {
   const actual = await importOriginal<typeof VectrosReact>();
   return { ...actual, clearVectrosApiTokenCache: vi.fn() };
 });
+
+import { CurrentTenantProvider } from '@vectros-ai/react';
+import type { TenantMembership } from '@vectros-ai/react';
 
 import { ContextSwitcher } from './ContextSwitcher';
 import { CurrentContextProvider } from '../auth/CurrentContextProvider';
@@ -119,36 +122,120 @@ describe('ContextSwitcher', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent('Active context');
   });
+});
 
-  it('disables the switcher while a switch is in flight (no second concurrent re-mint)', async () => {
-    // Hold the switch open by making resetQueries never resolve — setContext
-    // sets switching=true and awaits it, so the Select stays disabled. This pins
-    // the guard against a user firing a second swap (which would clear the cache +
-    // re-mint twice, racing two token mints) mid-switch.
-    const user = userEvent.setup();
-    vi.spyOn(QueryClient.prototype, 'resetQueries').mockReturnValue(
-      new Promise<void>(() => undefined),
+describe('ContextSwitcher — the account', () => {
+  const member = (tenantId: string, partnerId: string, tenantName: string): TenantMembership => ({
+    tenantId,
+    tenantName,
+    tenantKind: tenantName.includes('Test') ? 'test' : 'live',
+    partnerId,
+    role: 'OWNER',
+    status: 'ACTIVE',
+  });
+  const show = (memberships: TenantMembership[], contexts: ReadonlyArray<AppContextOption>): void => {
+    render(
+      <TestProviders>
+        <CurrentTenantProvider initialMemberships={memberships} initialTenant="tnt_live">
+          <CurrentContextProvider initialContexts={contexts}>
+            <ContextSwitcher />
+          </CurrentContextProvider>
+        </CurrentTenantProvider>
+      </TestProviders>,
     );
+  };
+  const NORTH = [
+    member('tnt_live', 'aaaaaaaa-1111', 'North Clinic (Live)'),
+    member('tnt_test', 'aaaaaaaa-1111', 'North Clinic (Test)'),
+  ];
 
+  it('names the account of a user in several', () => {
+    show([...NORTH, member('tnt_south', 'bbbbbbbb-2222', 'South Clinic (Live)')], TWO);
+    expect(screen.getByRole('combobox')).toHaveTextContent(/^Default · North Clinic \(Live\)$/);
+  });
+
+  it('adds the start of the account id when another account has the same name', () => {
+    show([...NORTH, member('tnt_south', 'bbbbbbbb-2222', 'North Clinic (Live)')], TWO);
+    expect(screen.getByRole('combobox')).toHaveTextContent('Default · North Clinic (Live) (aaaaaaaa)');
+  });
+
+  it('shows only the kind to a user in one account', () => {
+    show(NORTH, TWO);
+    expect(screen.getByRole('combobox')).toHaveTextContent(/^Default · Live$/);
+  });
+
+  it('names the account also when it has no context to offer', () => {
+    show([...NORTH, member('tnt_south', 'bbbbbbbb-2222', 'South Clinic (Live)')], []);
+    expect(screen.getByText('North Clinic (Live)')).toBeInTheDocument();
+  });
+
+  it('shows nothing for one account with no context', () => {
+    show(NORTH, []);
+    expect(screen.queryByText(/North Clinic/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ContextSwitcher — while a save is under way', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  let fail!: (e: Error) => void;
+  function Save(): React.JSX.Element {
+    const save = useMutation({ mutationFn: () => new Promise<void>((_, reject) => (fail = reject)) });
+    return (
+      <>
+        <button onClick={() => save.mutate()}>Save</button>
+        {save.isError && <p>Save failed</p>}
+      </>
+    );
+  }
+  const off = (): string | null => screen.getByRole('combobox').getAttribute('aria-disabled');
+  const start = async (): Promise<void> => {
+    vi.useFakeTimers();
     render(
       <TestProviders>
         <CurrentContextProvider initialContexts={TWO} initialContext="default">
           <ContextSwitcher />
+          <Save />
         </CurrentContextProvider>
       </TestProviders>,
     );
+    expect(off()).toBeNull();
+    screen.getByRole('button', { name: 'Save' }).click();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(off()).toBe('true');
+  };
 
-    const combo = screen.getByRole('combobox', { name: 'Active context' });
-    expect(combo).not.toHaveAttribute('aria-disabled', 'true');
+  it('is off until the save has ended, and the failure is told', async () => {
+    await start();
+    fail(new Error('refused'));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(off()).toBeNull();
+    expect(screen.getByText('Save failed')).toBeInTheDocument();
+  });
 
-    await user.click(combo);
-    await user.click(await screen.findByRole('option', { name: 'Default · Test' }));
+  it('a save made after one that hangs turns it off again, for its own 30 seconds', async () => {
+    await start();
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    screen.getByRole('button', { name: 'Save' }).click();
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(off()).toBe('true'); // 40 seconds after the first, 20 after the second
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(off()).toBeNull();
+    screen.getByRole('button', { name: 'Save' }).click();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(off()).toBe('true');
+    fail(new Error('refused'));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(off()).toBeNull(); // the two that hang don't count any more
+  });
 
-    // The in-flight switch leaves the combobox disabled until it resolves.
-    await waitFor(() => {
-      expect(
-        screen.getByRole('combobox', { name: 'Active context' }),
-      ).toHaveAttribute('aria-disabled', 'true');
-    });
+  it('is on again after 30 seconds without an answer', async () => {
+    await start();
+    await act(() => vi.advanceTimersByTimeAsync(29_000));
+    expect(off()).toBe('true');
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(off()).toBeNull();
   });
 });

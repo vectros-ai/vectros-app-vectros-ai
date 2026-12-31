@@ -3,14 +3,15 @@
 // ---------------------------------------------------------------------------
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes } from 'react-router';
+import { Link, Route, Routes } from 'react-router';
 import { CurrentTenantProvider } from '@vectros-ai/react';
 import type { TenantMembership } from '@vectros-ai/react';
 
 import { RecordDetailPage } from './RecordDetailPage';
 import { CurrentContextProvider } from '../../auth/CurrentContextProvider';
+import { useCurrentContext } from '../../auth/useCurrentContext';
 import { TestProviders } from '../../test/TestProviders';
 import { pageOf } from '../../test/pageOf';
 
@@ -446,5 +447,83 @@ describe('RecordDetailPage', () => {
     renderDetail();
 
     expect(await screen.findByRole('heading', { name: '{"x":1}' })).toBeInTheDocument();
+  });
+});
+
+describe('RecordDetailPage — a switch to another context', () => {
+  function Switch(): React.JSX.Element {
+    const { contexts, setContext } = useCurrentContext();
+    return <button onClick={() => void setContext(contexts[1]!)}>Switch</button>;
+  }
+
+  it('a delete answered after the switch does not move the page', async () => {
+    let answer!: () => void;
+    const deleteRecord = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    stubRecords({
+      getRecord: vi.fn().mockResolvedValue({ id: 'rec_1', typeName: 'intake_form', version: 1 }),
+      deleteRecord,
+    });
+    render(
+      <TestProviders initialEntries={['/records/rec_1']}>
+        <CurrentTenantProvider initialMemberships={[OWNER]} initialTenant={TENANT}>
+          <CurrentContextProvider
+            initialContexts={['default', 'second'].map((id) => ({ contextId: id, name: id, tenantId: TENANT, tenantKind: 'test' }))}
+            initialContext="default"
+          >
+            <Switch />
+            <Routes>
+              <Route path="/records/:recordId" element={<RecordDetailPage />} />
+              <Route path="/records" element={<div>records list</div>} />
+            </Routes>
+          </CurrentContextProvider>
+        </CurrentTenantProvider>
+      </TestProviders>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete record' }));
+    await waitFor(() => expect(deleteRecord).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Switch', hidden: true }));
+    await act(async () => answer());
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText('records list')).not.toBeInTheDocument();
+  });
+});
+
+describe('RecordDetailPage — another item in the same page', () => {
+  it('a delete answered after Back neither moves the page nor refreshes the other item', async () => {
+    let answer!: () => void;
+    const deleteRecord = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const getRecord = vi.fn(({ id }: { id: string }) => Promise.resolve({ id, typeName: 'intake_form', version: 1 }));
+    stubRecords({ getRecord, deleteRecord });
+    render(
+      <TestProviders initialEntries={['/records/one']}>
+        <CurrentTenantProvider initialMemberships={[OWNER]} initialTenant={TENANT}>
+          <CurrentContextProvider
+            initialContexts={[{ contextId: 'default', name: 'Default', tenantId: TENANT, tenantKind: 'test' }]}
+            initialContext="default"
+          >
+            <Link to="/records/two">Two</Link>
+            <Link to="/records/one">One</Link>
+            <Routes>
+              <Route path="/records/:recordId" element={<RecordDetailPage />} />
+              <Route path="/records" element={<div>records list</div>} />
+            </Routes>
+          </CurrentContextProvider>
+        </CurrentTenantProvider>
+      </TestProviders>,
+    );
+    await waitFor(() => expect(getRecord).toHaveBeenCalledWith({ id: 'one' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Two' }));
+    await waitFor(() => expect(getRecord).toHaveBeenCalledWith({ id: 'two' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete record' }));
+    await waitFor(() => expect(deleteRecord).toHaveBeenCalledWith({ id: 'two' }));
+    fireEvent.click(screen.getByRole('link', { name: 'One', hidden: true }));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    getRecord.mockClear();
+    await act(async () => answer());
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText('records list')).not.toBeInTheDocument();
+    expect(getRecord).not.toHaveBeenCalled();
   });
 });

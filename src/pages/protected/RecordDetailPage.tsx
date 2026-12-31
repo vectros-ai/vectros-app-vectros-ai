@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 
 import { useState } from 'react';
-import { Link as RouterLink, useNavigate, useParams } from 'react-router';
+import { Link as RouterLink, useParams } from 'react-router';
 import { Alert, Box, Button, Card, CardContent, Chip, Link, Stack, Typography } from '@mui/material';
 import ArchiveOutlined from '@mui/icons-material/ArchiveOutlined';
 import ArrowBack from '@mui/icons-material/ArrowBack';
@@ -38,6 +38,7 @@ import type { Vectros } from '../../api/vectrosApi';
 import { dataQueryKeys } from '../../lib/dataQueryKeys';
 import { indexStatusLabel, recordStatusLabel } from '../../lib/recordLabels';
 import { deriveReferenceFields, referenceValues } from '../../lib/recordReferences';
+import { useNavigateInPlace } from '../../lib/useNavigateInPlace';
 import { ReferenceLink } from '../../components/ReferenceLink';
 import { OwnershipScopeChips } from '../../components/OwnershipScopeChips';
 import { IndexFailureAlert } from '../../components/IndexFailureAlert';
@@ -47,9 +48,10 @@ export function RecordDetailPage(): React.JSX.Element {
   const tenant = useActiveTenantId();
   const context = useActiveContextId();
   const intl = useIntl();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { recordId = '' } = useParams();
+  const place = { tenant, context, id: recordId };
+  const navigateInPlace = useNavigateInPlace(place);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
 
@@ -92,36 +94,40 @@ export function RecordDetailPage(): React.JSX.Element {
   // Archive / restore — the record lifecycle `status` (soft-retract: pulled
   // from search, kept + recoverable). PATCH sends ONLY the status; merge-patch
   // preserves the payload and every omitted field.
+  // Either change refreshes the record it was made on: the page can show another by then.
+  const onMutate = () => ({ ...place, typeName: recordQuery.data?.typeName });
   const statusMutation = useMutation({
     mutationFn: (status: 'ACTIVE' | 'ARCHIVED') =>
       vectrosApiClient(tenant, context).records.patchRecord({
         id: recordId,
         body: { status } as Vectros.RecordRequest,
       }),
-    onSuccess: () => {
-      const typeName = recordQuery.data?.typeName;
+    onMutate,
+    onSuccess: (_data, _variables, madeIn) => {
+      const { tenant, context, id, typeName } = madeIn;
       if (typeName) {
         void queryClient.invalidateQueries({
           queryKey: dataQueryKeys.records(tenant, context, typeName),
         });
       }
-      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.record(tenant, context, recordId) });
-      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.recordVersions(tenant, context, recordId) });
+      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.record(tenant, context, id) });
+      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.recordVersions(tenant, context, id) });
       setArchiveConfirmOpen(false);
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: () => vectrosApiClient(tenant, context).records.deleteRecord({ id: recordId }),
-    onSuccess: () => {
-      const typeName = recordQuery.data?.typeName;
+    onMutate,
+    onSuccess: (_data, _variables, madeIn) => {
+      const { tenant, context, id, typeName } = madeIn;
       if (typeName) {
         void queryClient.invalidateQueries({
           queryKey: dataQueryKeys.records(tenant, context, typeName),
         });
       }
-      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.record(tenant, context, recordId) });
-      navigate(typeName ? `/records?type=${encodeURIComponent(typeName)}` : '/records');
+      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.record(tenant, context, id) });
+      navigateInPlace(madeIn, typeName ? `/records?type=${encodeURIComponent(typeName)}` : '/records');
     },
   });
 

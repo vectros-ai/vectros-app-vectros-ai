@@ -3,14 +3,15 @@
 // ---------------------------------------------------------------------------
 
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes, useLocation } from 'react-router';
+import { Link, Route, Routes, useLocation } from 'react-router';
 import { CurrentTenantProvider } from '@vectros-ai/react';
 import type { TenantMembership } from '@vectros-ai/react';
 
 import { DocumentDetailPage } from './DocumentDetailPage';
 import { CurrentContextProvider } from '../../auth/CurrentContextProvider';
+import { useCurrentContext } from '../../auth/useCurrentContext';
 import { TestProviders } from '../../test/TestProviders';
 import { pageOf } from '../../test/pageOf';
 
@@ -1390,5 +1391,83 @@ describe('DocumentDetailPage requests to API-supplied addresses', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('DocumentDetailPage — a switch to another context', () => {
+  function Switch(): React.JSX.Element {
+    const { contexts, setContext } = useCurrentContext();
+    return <button onClick={() => void setContext(contexts[1]!)}>Switch</button>;
+  }
+
+  it('a delete answered after the switch does not move the page', async () => {
+    let answer!: () => void;
+    const deleteDocument = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    stub({
+      getDocument: vi.fn().mockResolvedValue({ id: 'doc_1', title: 'Q1 Report', status: 'ACTIVE', storeText: false }),
+      deleteDocument,
+    });
+    render(
+      <TestProviders initialEntries={['/documents/doc_1']}>
+        <CurrentTenantProvider initialMemberships={[OWNER]} initialTenant={TENANT}>
+          <CurrentContextProvider
+            initialContexts={['default', 'second'].map((id) => ({ contextId: id, name: id, tenantId: TENANT, tenantKind: 'test' }))}
+            initialContext="default"
+          >
+            <Switch />
+            <Routes>
+              <Route path="/documents/:documentId" element={<DocumentDetailPage />} />
+              <Route path="/documents" element={<div>documents list</div>} />
+            </Routes>
+          </CurrentContextProvider>
+        </CurrentTenantProvider>
+      </TestProviders>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete document' }));
+    await waitFor(() => expect(deleteDocument).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Switch', hidden: true }));
+    await act(async () => answer());
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText('documents list')).not.toBeInTheDocument();
+  });
+});
+
+describe('DocumentDetailPage — another item in the same page', () => {
+  it('a delete answered after Back neither moves the page nor refreshes the other item', async () => {
+    let answer!: () => void;
+    const deleteDocument = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const getDocument = vi.fn(({ id }: { id: string }) => Promise.resolve({ id, title: id, status: 'ACTIVE', storeText: false }));
+    stub({ getDocument, deleteDocument });
+    render(
+      <TestProviders initialEntries={['/documents/one']}>
+        <CurrentTenantProvider initialMemberships={[OWNER]} initialTenant={TENANT}>
+          <CurrentContextProvider
+            initialContexts={[{ contextId: 'default', name: 'Default', tenantId: TENANT, tenantKind: 'test' }]}
+            initialContext="default"
+          >
+            <Link to="/documents/two">Two</Link>
+            <Link to="/documents/one">One</Link>
+            <Routes>
+              <Route path="/documents/:documentId" element={<DocumentDetailPage />} />
+              <Route path="/documents" element={<div>documents list</div>} />
+            </Routes>
+          </CurrentContextProvider>
+        </CurrentTenantProvider>
+      </TestProviders>,
+    );
+    await waitFor(() => expect(getDocument).toHaveBeenCalledWith({ id: 'one' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Two' }));
+    await waitFor(() => expect(getDocument).toHaveBeenCalledWith({ id: 'two' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete document' }));
+    await waitFor(() => expect(deleteDocument).toHaveBeenCalledWith({ id: 'two' }));
+    fireEvent.click(screen.getByRole('link', { name: 'One', hidden: true }));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    getDocument.mockClear();
+    await act(async () => answer());
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText('documents list')).not.toBeInTheDocument();
+    expect(getDocument).not.toHaveBeenCalled();
   });
 });

@@ -134,6 +134,27 @@ describe('CurrentContextProvider enumeration', () => {
     expect(listAppContexts).toHaveBeenCalledWith(TENANT, { onlyMine: true });
   });
 
+  it('OWNER: never asks for the contexts of another account the user owns', async () => {
+    const listAppContexts = vi.fn().mockResolvedValue([{ contextId: 'default', name: 'Default', status: 'active' }]);
+    const adapter = makeMockAuthProvider({ listAppContexts });
+    const other = { ...membership('OWNER'), tenantId: 'tnt_other', partnerId: 'ptr_other' };
+    render(
+      <TestProviders adapter={adapter}>
+        <CurrentTenantProvider
+          tenancyProvider={adapter}
+          initialMemberships={[other, membership('OWNER')]}
+          initialTenant={TENANT}
+        >
+          <CurrentContextProvider>
+            <Probe />
+          </CurrentContextProvider>
+        </CurrentTenantProvider>
+      </TestProviders>,
+    );
+    await screen.findByText('default', { selector: '[data-testid="list"]' });
+    expect(listAppContexts.mock.calls.map(([tenantId]) => tenantId as string)).toEqual([TENANT]);
+  });
+
   it('OWNER: enumerates contexts across the account\'s live + test tenants, not another account\'s', async () => {
     const LIVE = 'tnt_live_0001';
     const TEST = 'tnt_test_0001';

@@ -21,7 +21,7 @@
 // ---------------------------------------------------------------------------
 
 import { useEffect, useRef, useState } from 'react';
-import { Link as RouterLink, useNavigate, useParams } from 'react-router';
+import { Link as RouterLink, useParams } from 'react-router';
 import {
   Alert,
   Box,
@@ -83,6 +83,7 @@ import { VersionHistory } from '../../components/VersionHistory';
 import { OwnershipScopeChips } from '../../components/OwnershipScopeChips';
 import { IndexFailureAlert } from '../../components/IndexFailureAlert';
 import { askUnavailableReason, hasNoExtractedText, isPublicMediaDocument, isTextExtractionRunning } from '../../lib/documentText';
+import { useNavigateInPlace } from '../../lib/useNavigateInPlace';
 
 // How often to re-read a document whose file text is still being extracted.
 const EXTRACTION_POLL_MS = 3000;
@@ -91,9 +92,10 @@ export function DocumentDetailPage(): React.JSX.Element {
   const tenant = useActiveTenantId();
   const context = useActiveContextId();
   const intl = useIntl();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { documentId = '' } = useParams();
+  const place = { tenant, context, id: documentId };
+  const navigateInPlace = useNavigateInPlace(place);
 
   const [downloading, setDownloading] = useState(false);
   // Why the last download did not open: the link could not be fetched (worth retrying), or the API
@@ -153,17 +155,23 @@ export function DocumentDetailPage(): React.JSX.Element {
   const deleteMutation = useMutation({
     mutationFn: () =>
       vectrosApiClient(tenant, context).documents.deleteDocument({ id: documentId }),
-    onSuccess: () => {
+    // The page can show another document when the answer comes.
+    onMutate: () => ({
+      ...place,
+      typeName: (schemasQuery.data ?? []).find(
+        (s) => s.id !== undefined && s.id === documentQuery.data?.schemaId,
+      )?.typeName,
+    }),
+    onSuccess: (_data, _variables, madeIn) => {
+      const { tenant, context, id, typeName } = madeIn;
       void queryClient.invalidateQueries({ queryKey: dataQueryKeys.documents(tenant, context) });
-      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.document(tenant, context, documentId) });
+      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.document(tenant, context, id) });
       // Land on the by-type view the user came from when the type is known
       // (mirrors the records explorer's delete).
-      const deletedTypeName = (schemasQuery.data ?? []).find(
-        (s) => s.id !== undefined && s.id === documentQuery.data?.schemaId,
-      )?.typeName;
-      navigate(
-        deletedTypeName
-          ? `/documents?type=${encodeURIComponent(deletedTypeName)}`
+      navigateInPlace(
+        madeIn,
+        typeName
+          ? `/documents?type=${encodeURIComponent(typeName)}`
           : '/documents',
       );
     },
@@ -196,10 +204,11 @@ export function DocumentDetailPage(): React.JSX.Element {
   const statusMutation = useMutation({
     mutationFn: (status: 'ACTIVE' | 'ARCHIVED') =>
       vectrosApiClient(tenant, context).documents.patchDocument({ id: documentId, status }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.document(tenant, context, documentId) });
+    onMutate: () => place,
+    onSuccess: (_data, _variables, { tenant, context, id }) => {
+      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.document(tenant, context, id) });
       void queryClient.invalidateQueries({ queryKey: dataQueryKeys.documents(tenant, context) });
-      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.documentVersions(tenant, context, documentId) });
+      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.documentVersions(tenant, context, id) });
       setArchiveConfirmOpen(false);
     },
   });

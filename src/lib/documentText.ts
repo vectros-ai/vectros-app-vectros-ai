@@ -4,12 +4,13 @@
 //
 // A file's text is extracted after the upload. Until that finishes `extraction`
 // is absent and the text request answers 404; once it finishes, `extraction`
-// says how it went. Only `OK` and `TRUNCATED` leave text behind: for any other
-// outcome, including one added later, the API stores no text, answers the text
-// request with 404 and refuses a question about the document with 409.
+// says how it went. `OK` and `TRUNCATED` leave text behind. So does any outcome
+// of a document that reports a `textSource`: a PDF keeps its own text when its
+// scanned pages could not be read. Otherwise the API stores no text, answers the
+// text request with 404 and refuses a question about the document with 409.
 // ---------------------------------------------------------------------------
 
-/** The only extraction outcomes that leave text behind. */
+/** The extraction outcomes that always leave text behind. */
 const TEXT_OUTCOMES: ReadonlySet<string> = new Set(['OK', 'TRUNCATED']);
 
 /** `indexStatus` values of a file whose text is still being produced. */
@@ -24,6 +25,8 @@ interface DocumentTextState {
   indexStatus?: string | undefined;
   extraction?: { outcome?: string | undefined } | undefined;
   media?: unknown;
+  /** Where the text came from. Absent while a file-backed document has no text. */
+  textSource?: string | undefined;
 }
 
 /**
@@ -37,6 +40,7 @@ export function isPublicMediaDocument(doc: DocumentTextState | undefined): boole
 /** True when the document has no text to read: extraction finished and left none, or it is a public-media document. */
 export function hasNoExtractedText(doc: DocumentTextState | undefined): boolean {
   if (isPublicMediaDocument(doc)) return true;
+  if (doc?.textSource) return false;
   const outcome = doc?.extraction?.outcome;
   return outcome !== undefined && !TEXT_OUTCOMES.has(outcome);
 }

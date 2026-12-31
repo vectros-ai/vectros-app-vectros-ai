@@ -223,7 +223,6 @@ export function CurrentContextProvider({
   );
   const [loading, setLoading] = useState<boolean>(!seeded);
   const [error, setError] = useState<boolean>(false);
-  const [switching, setSwitching] = useState<boolean>(false);
 
   // CurrentTenantProvider resolves `tenant` + `activeMembership` (and thus
   // `role`) in the same commit, so the effect never sees an OWNER with a null
@@ -294,32 +293,26 @@ export function CurrentContextProvider({
   }, [seeded, tenantLoading, tenant, role, memberships, activeMembership, getActivePartnerUserId, listAppContexts]);
 
   const setContext = useCallback(
-    async (next: AppContextOption): Promise<void> => {
+    (next: AppContextOption): void => {
       // Context (and its tenant) is token-derived, not a stored preference. Drop
       // every (tenant, context) bearer so the next call mints one scoped to the
       // new pair, switch local state, then RESET (not just invalidate) the
       // cached queries so the new selection refetches from empty. The query keys
-      // are self-isolating on (tenant, context), so a switch can't render the
-      // prior pair's rows under the same key — the reset is to land on a clean,
-      // freshly-fetched view (no stale data flashing during the refetch window),
-      // not a collision guard. `switching` lets the switcher disable itself so a
-      // user can't fire a second swap mid-refetch.
-      setSwitching(true);
-      try {
-        clearVectrosApiTokenCache();
-        setContextState(next.contextId);
-        setActiveTenantIdState(next.tenantId);
-        await queryClient.resetQueries();
-      } finally {
-        setSwitching(false);
-      }
+      // are self-isolating on (tenant, context), so neither a switch nor a late
+      // answer can render the prior pair's rows under the new one: the reset is to
+      // land on a clean, freshly-fetched view, not a collision guard. Nothing waits
+      // for the reads: one that never answers would keep the switcher off.
+      clearVectrosApiTokenCache();
+      setContextState(next.contextId);
+      setActiveTenantIdState(next.tenantId);
+      void queryClient.resetQueries();
     },
     [queryClient],
   );
 
   const value = useMemo<CurrentContextValue>(
-    () => ({ context, activeTenantId, setContext, contexts, loading, error, switching }),
-    [context, activeTenantId, setContext, contexts, loading, error, switching],
+    () => ({ context, activeTenantId, setContext, contexts, loading, error }),
+    [context, activeTenantId, setContext, contexts, loading, error],
   );
 
   return <CurrentContextContext.Provider value={value}>{children}</CurrentContextContext.Provider>;

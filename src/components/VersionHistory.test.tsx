@@ -147,6 +147,16 @@ describe('VersionHistory', () => {
     expect(screen.getByText('Changed: title')).toBeInTheDocument();
   });
 
+  it('says that earlier history exists when a page came back empty with more to read', () => {
+    render(
+      <TestProviders>
+        <VersionHistory versions={[]} hasMore />
+      </TestProviders>,
+    );
+    expect(screen.getByText('No recent changes to show. Earlier history exists.')).toBeInTheDocument();
+    expect(screen.queryByText(/No history yet/)).toBeNull();
+  });
+
   it('still shows an execution kind it does not know, by its own name', () => {
     render(
       <TestProviders>
